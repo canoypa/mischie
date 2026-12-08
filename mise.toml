@@ -1,3 +1,5 @@
 [tools]
 flutter = "3.50.0"
 java = "temurin-25.0.5+8"
+node = "26.14.0"
+"npm:firebase-tools" = "15.38.1"
