@@ -8,8 +8,17 @@ import 'package:mischie/core/widgets/cat_ears.dart';
 import 'package:mischie/features/timeline/domain/user.dart';
 
 /// アイコンの下地。読み込み前と透過部分に見える色。
-Color _placeholderColor(BuildContext context) =>
-    Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.12);
+/// 不透明にする。半透明だと、後ろの境目（プロフィールのバナーの端など）や
+/// 猫耳がアイコン越しに透けて見える。
+Color _placeholderColor(BuildContext context) {
+  final colorScheme = Theme.of(context).colorScheme;
+  return Color.alphaBlend(
+    colorScheme.onSurface.withValues(alpha: 0.12),
+    colorScheme.surface,
+  );
+}
+
+const _borderWidth = 4.0;
 
 /// デコレーションははみ出して描かれ、レイアウト上は size だけを占める。
 class DecoratedAvatar extends StatelessWidget {
@@ -36,8 +45,9 @@ class DecoratedAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     // 猫耳を箱の中に収めるぶん、アイコンをわずかに小さくする。
     // 箱の大きさは変えないので、並びの高さは猫かどうかで変わらない。
-    final diameter = isCat ? size * 0.78 : size;
-    final radius = diameter / 2;
+    final diameter = isCat ? size * catAvatarRatio : size;
+    // 縁取りは直径の内側に取る。外へ足すと猫耳を覆ってしまう。
+    final radius = diameter / 2 - (borderColor == null ? 0 : _borderWidth);
     Widget avatar = avatarUrl == null
         // 下地は無彩色にする。既定の primary 系だと、透過部分のある
         // アイコンがテーマ色に染まって本来の見た目にならない。
@@ -57,7 +67,7 @@ class DecoratedAvatar extends StatelessWidget {
                 avatarUrl!,
                 cacheManager: MediaCacheManager.instance,
               ),
-              width: (diameter * MediaQuery.devicePixelRatioOf(context))
+              width: (radius * 2 * MediaQuery.devicePixelRatioOf(context))
                   .round(),
             ),
           );
@@ -66,7 +76,7 @@ class DecoratedAvatar extends StatelessWidget {
       avatar = Container(
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: borderColor!, width: 4),
+          border: Border.all(color: borderColor!, width: _borderWidth),
         ),
         child: avatar,
       );
@@ -84,14 +94,15 @@ class DecoratedAvatar extends StatelessWidget {
           // アイコンが切れる。箱の中に収め、耳はアイコンの後ろから
           // 覗く形にする。
           if (isCat)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: CatEars(
-                width: size,
-                color: averageColorOfBlurhash(avatarBlurhash),
-              ),
+            CatEars(
+              width: size,
+              // 縁取りがあるときは耳にも付ける。背景と同じ色の耳が埋もれないように。
+              outlineColor: borderColor,
+              outlineWidth: _borderWidth,
+              // 耳はアイコンと同じ色にして、頭から生えて見えるようにする。
+              color:
+                  averageColorOfBlurhash(avatarBlurhash) ??
+                  _placeholderColor(context),
             ),
           Align(alignment: Alignment.bottomCenter, child: avatar),
           for (final decoration in decorations)
