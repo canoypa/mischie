@@ -243,28 +243,33 @@ class _NotificationTile extends ConsumerWidget {
                 child: EmojiText(
                   username,
                   emojis: serverEmojis,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(
                     context,
                   ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+                  trailing: [
+                    if (handle != null)
+                      TextSpan(
+                        text: ' $handle',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              if (handle != null)
-                Flexible(
-                  child: Text(
-                    ' $handle',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
               Text(
                 ' ${label.text}',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
+              // 何を付けられたかは見出しの続きに出す。本文の下だと見落とす。
+              if (!isGrouped && item.reaction != null) ...[
+                const SizedBox(width: 6),
+                EmojiText(
+                  item.reaction!,
+                  emojis: noteEmojis,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
             ],
           )
         : Text(label.text, style: Theme.of(context).textTheme.bodyMedium);
@@ -283,12 +288,6 @@ class _NotificationTile extends ConsumerWidget {
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
-          ),
-        if (!isGrouped && item.reaction != null)
-          MfmText(
-            item.reaction!,
-            emojis: noteEmojis,
-            style: Theme.of(context).textTheme.bodySmall,
           ),
         if (item.type == 'receiveFollowRequest' && leadUser != null)
           _FollowRequestActions(userId: leadUser.id),
@@ -418,7 +417,8 @@ class _GroupedAvatars extends StatelessWidget {
     final users = item.users;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      // 見出しの文字に重ならないよう、上も空ける。
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: reactions != null
           ? _AvatarStack(
               users: reactions.map((r) => r.user).toList(),
