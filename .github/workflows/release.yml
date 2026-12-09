@@ -22,7 +22,7 @@ jobs:
 
       - uses: actions/checkout@v4.4.0
 
-      # 版は日付 (日本時間) から決める。同じ日に 2 回目以降なら末尾に .2, .3 ... を付ける。
+      # 版は日付 (日本時間) から決める。同じ日に 2 回目以降なら末尾に -2, -3 ... を付ける。
       # versionCode は YYMMDDNN で、日付と回数が進めば必ず増える (ストアは減る更新を受け付けない)
       - name: Decide version
         id: version
@@ -34,7 +34,7 @@ jobs:
           name=$today
           while grep -qx "v$name" <<<"$tags"; do
             n=$((n + 1))
-            name=$today.$n
+            name=$today-$n
           done
           if (( n > 99 )); then
             echo "::error::同じ日のリリースは 99 回まで"
