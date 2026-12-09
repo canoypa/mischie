@@ -183,7 +183,10 @@ class ChannelBadge extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final effectiveColor = color ?? Theme.of(context).colorScheme.primary;
+    final colorScheme = Theme.of(context).colorScheme;
+    // 名前は読める色で書き、チャンネルの色は小さな印にだけ使う。
+    // 黄色などの明るい色だと、文字にすると読めない。
+    final markColor = color ?? colorScheme.primary;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -191,15 +194,19 @@ class ChannelBadge extends ConsumerWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.tv, size: 14, color: effectiveColor),
-          const SizedBox(width: 4),
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: markColor, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
           Flexible(
             child: Text(
               channel.name,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: effectiveColor),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],

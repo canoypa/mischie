@@ -142,46 +142,34 @@ class _NoteCardState extends ConsumerState<NoteCard> {
     final channelColor = parseChannelColor(channel?.color);
 
     // カードを並べると縁と余白が重なってうるさいので、区切り線だけで分ける。
+    // チャンネルの色は枠や帯にすると強すぎるので、下のチャンネル名にだけ添える。
     return DecoratedBox(
-      decoration: noteSeparator(context, accent: channelColor),
+      decoration: noteSeparator(context),
       // InkWell で包むとスクロールが重くなるので、GestureDetector を使う。
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap ?? () => openNoteDetail(context, displayNote),
         child: Padding(
           // 下はアクション行のタップ領域が余白を兼ねるので詰める。
-          padding: EdgeInsets.fromLTRB(
-            channelColor == null ? 16 : 13,
-            12,
-            16,
-            2,
-          ),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (isRenote)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: MfmText(
-                          note.user.name ?? note.user.username,
-                          emojis: emojis,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(context).colorScheme.secondary,
-                              ),
-                        ),
-                      ),
-                      Text(
-                        ' がリノート',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.secondary,
-                        ),
-                      ),
-                    ],
+                _RenoteHeader(
+                  avatarUrl: note.user.avatarUrl,
+                  avatarBlurhash: note.user.avatarBlurhash,
+                  name: MfmText(
+                    note.user.name ?? note.user.username,
+                    emojis: emojis,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
+                  handle: note.user.acct,
+                  onTap: () => _openProfile(note.user),
                 ),
               if (widget.showReplyTarget && displayNote.reply != null)
                 _ReplyTarget(reply: displayNote.reply!, emojis: emojis),
@@ -401,6 +389,85 @@ class _UserName extends StatelessWidget {
   }
 }
 
+/// 誰がリノートしたか。本人の見出しを小さくした形にして、押すとその人のプロフィールを開く。
+///
+/// サービス固有のモデルに縛られないよう、表示に要る値だけを受け取る。
+class _RenoteHeader extends StatelessWidget {
+  const _RenoteHeader({
+    required this.avatarUrl,
+    required this.name,
+    required this.handle,
+    required this.onTap,
+    this.avatarBlurhash,
+  });
+
+  final String? avatarUrl;
+  final String? avatarBlurhash;
+
+  /// 表示名。絵文字の描き方はサービスごとに違うので、組み立てたものを受け取る。
+  final Widget name;
+  final String handle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final labelStyle = textTheme.bodySmall?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          // 本文側のアイコンの列に揃える。
+          SizedBox(
+            width: 48,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Icon(Icons.repeat, size: 16, color: colorScheme.secondary),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Semantics(
+              button: true,
+              label: '$handle のプロフィール',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DecoratedAvatar(
+                      avatarUrl: avatarUrl,
+                      size: 20,
+                      avatarBlurhash: avatarBlurhash,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(child: name),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        handle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: labelStyle,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Text(' がリノート', style: labelStyle),
+        ],
+      ),
+    );
+  }
+}
+
 class _ReplyTarget extends StatelessWidget {
   const _ReplyTarget({required this.reply, required this.emojis});
 
@@ -469,16 +536,11 @@ class _WordMutedNote extends StatelessWidget {
 }
 
 /// 一覧の項目どうしの区切り。通知一覧でも使う。
-///
-/// [accent] はチャンネルの色。左端に帯で出す。
-BoxDecoration noteSeparator(BuildContext context, {Color? accent}) {
-  final line = Theme.of(context).colorScheme.outlineVariant;
-  return BoxDecoration(
-    border: Border(
-      left: accent == null
-          ? BorderSide.none
-          : BorderSide(color: accent, width: 3),
-      bottom: BorderSide(color: line, width: 0.5),
+BoxDecoration noteSeparator(BuildContext context) => BoxDecoration(
+  border: Border(
+    bottom: BorderSide(
+      color: Theme.of(context).colorScheme.outlineVariant,
+      width: 0.5,
     ),
-  );
-}
+  ),
+);
