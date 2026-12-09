@@ -49,6 +49,14 @@ jobs:
       - run: flutter config --jdk-dir "$(mise where java)"
       - run: flutter pub get
 
+      # CI と同じ検査を通らないコミットはリリースしない
+      - name: Check generated code is up to date
+        run: |
+          dart run build_runner build
+          git diff --exit-code
+      - run: flutter analyze lib/ test/
+      - run: flutter test --exclude-tags golden
+
       # リリースはデバッグ鍵に落ちると更新インストールできなくなるので、鍵が無ければ止める
       - name: Set up release signing
         env:
