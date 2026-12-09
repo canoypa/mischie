@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4.4.0
+
+      # タグ vX.Y.Z から versionName と versionCode を決める。
+      # versionCode はタグが進めば必ず増えるようにする (ストアは減る更新を受け付けない)
+      - name: Resolve version from tag
+        id: version
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::タグは vX.Y.Z の形にする: $GITHUB_REF_NAME"
+            exit 1
+          fi
+          major=$((10#${BASH_REMATCH[1]}))
+          minor=$((10#${BASH_REMATCH[2]}))
+          patch=$((10#${BASH_REMATCH[3]}))
+          if (( minor > 999 || patch > 999 || major > 2099 )); then
+            echo "::error::versionCode に収まらない版: $GITHUB_REF_NAME"
+            exit 1
+          fi
+          echo "name=$major.$minor.$patch" >> "$GITHUB_OUTPUT"
+          echo "code=$((major * 1000000 + minor * 1000 + patch))" >> "$GITHUB_OUTPUT"
+
+      # Flutter / JDK は mise.toml の版を使う
+      - uses: jdx/mise-action@v2.4.4
+      - run: flutter config --jdk-dir "$(mise where java)"
+      - run: flutter pub get
+
+      # リリースはデバッグ鍵に落ちると更新インストールできなくなるので、鍵が無ければ止める
+      - name: Set up release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" ]]; then
+            echo "::error::署名鍵の secrets が無い"
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
+          cat > android/key.properties <<PROPS
+          storeFile=release.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          PROPS
+
+      - name: Build APK and App Bundle
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          flutter build apk --release --build-name="$VERSION_NAME" --build-number="$VERSION_CODE"
+          flutter build appbundle --release --build-name="$VERSION_NAME" --build-number="$VERSION_CODE"
+          mkdir dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/mischie-$GITHUB_REF_NAME.apk"
+          cp build/app/outputs/bundle/release/app-release.aab "dist/mischie-$GITHUB_REF_NAME.aab"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes
+
+      # Google Play へ出すときは、ここで dist/ の .aab を内部テストトラックへアップロードする

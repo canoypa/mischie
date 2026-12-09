@@ -51,6 +51,15 @@ keyPassword=...
 flutter build apk --release
 ```
 
+### リリース
+
+`vX.Y.Z` のタグを push すると、署名済みの APK と AAB を作って GitHub Release に添付する（`.github/workflows/release.yml`）。versionName はタグの `X.Y.Z`、versionCode は `X*1000000 + Y*1000 + Z`。
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
 ## ライセンス
 
 [AGPL-3.0](LICENSE)
