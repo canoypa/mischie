@@ -17,6 +17,7 @@ Note _note({
   Map<String, int> reactions = const {},
   String? myReaction,
   String? cw,
+  NoteChannel? channel,
   int repliesCount = 0,
   int renoteCount = 0,
 }) => Note(
@@ -32,6 +33,7 @@ Note _note({
   renote: renote,
   files: files,
   myReaction: myReaction,
+  channel: channel,
   repliesCount: repliesCount,
   renoteCount: renoteCount,
 );
@@ -292,6 +294,26 @@ void main() {
     await expectLater(
       find.byType(ListView),
       matchesGoldenFile('text_collapsed_media_visible.png'),
+    );
+  });
+
+  testWidgets('チャンネルの投稿', (tester) async {
+    await _pumpNotes(tester, [
+      _note(text: 'ふつうの投稿'),
+      _note(
+        text: 'チャンネルの投稿',
+        channel: const NoteChannel(id: 'c1', name: '雑談', color: '#ff3366'),
+      ),
+      _note(
+        text: '明るい色のチャンネル',
+        channel: const NoteChannel(id: 'c2', name: 'お知らせ', color: '#ffe600'),
+      ),
+      _note(text: 'ふつうの投稿'),
+    ]);
+
+    await expectLater(
+      find.byType(ListView),
+      matchesGoldenFile('channel_notes.png'),
     );
   });
 
