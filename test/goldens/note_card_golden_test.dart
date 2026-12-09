@@ -295,6 +295,42 @@ void main() {
     );
   });
 
+  // 白っぽい画像でも、ぼかしの上の文字が読めること
+  testWidgets('センシティブな画像', (tester) async {
+    DriveFile image(String id, String blurhash) => DriveFile(
+      id: id,
+      type: 'image/png',
+      url: 'https://example.com/$id.png',
+      blurhash: blurhash,
+      isSensitive: true,
+      properties: const DriveFileProperties(width: 400, height: 300),
+    );
+
+    await _pumpNotes(tester, [
+      _note(
+        text: '2 枚',
+        files: [
+          image('white', 'LCRp8-t7~q_3%M%MM{M{~qxuD%IU'),
+          image('color', 'LKO2?U%2Tw=w]~RBVZRi};RPxuwH'),
+        ],
+      ),
+      _note(
+        text: '白い画像',
+        files: [image('white', 'LCRp8-t7~q_3%M%MM{M{~qxuD%IU')],
+      ),
+    ]);
+    // ぼかしは非同期で描かれるので、終わるのを待つ。
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 500)),
+    );
+    await tester.pumpAndSettle();
+
+    await expectLater(
+      find.byType(ListView),
+      matchesGoldenFile('sensitive_media.png'),
+    );
+  });
+
   // ダークでしか出ない問題（色の直書き、コントラスト不足）を拾う
   testWidgets('ノートの基本形 / ダーク', (tester) async {
     await _pumpNotes(tester, [
