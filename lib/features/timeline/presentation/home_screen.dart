@@ -9,11 +9,10 @@ import 'package:mischie/features/notification/presentation/notification_screen.d
 import 'package:mischie/features/profile/presentation/profile_screen.dart';
 import 'package:mischie/features/search/presentation/search_screen.dart';
 import 'package:mischie/features/settings/presentation/settings_screen.dart';
-import 'package:mischie/features/timeline/domain/timeline_kind.dart';
 import 'package:mischie/features/timeline/domain/timeline_notifier.dart';
 import 'package:mischie/features/timeline/domain/timeline_source.dart';
-import 'package:mischie/features/timeline/domain/user_list.dart';
 import 'package:mischie/features/timeline/presentation/timeline_screen.dart';
+import 'package:mischie/features/user_list/presentation/user_lists_screen.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -29,9 +28,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   StreamSubscription<List<SharedMediaFile>>? _shareSubscription;
   late TabController _tabController;
 
-  List<TimelineSource> _sources = [
-    for (final kind in TimelineKind.values) TimelineSource.builtin(kind),
-  ];
+  late List<TimelineSource> _sources;
 
   /// 復元待ちのキー。済んだら null。
   String? _savedSourceKey;
@@ -59,7 +56,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   void initState() {
     super.initState();
+    _sources = ref.read(timelineTabsProvider);
     _tabController = _createTabController();
+    ref.listenManual(timelineTabsProvider, (_, next) => _rebuildTabs(next));
     _restoreSelection();
     // 共有はログイン後にしか受け取れないので、ここで購読する。
     _shareSubscription = ReceiveSharingIntent.instance.getMediaStream().listen(
@@ -97,12 +96,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     vsync: this,
   )..addListener(_onTimelineTabChanged);
 
-  void _rebuildTabs(List<UserList> lists) {
-    final sources = <TimelineSource>[
-      for (final kind in TimelineKind.values) TimelineSource.builtin(kind),
-      for (final list in lists)
-        TimelineSource.list(id: list.id, name: list.name),
-    ];
+  void _rebuildTabs(List<TimelineSource> sources) {
     final unchanged =
         sources.length == _sources.length &&
         Iterable.generate(sources.length).every(
@@ -199,10 +193,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(userListsProvider, (_, next) {
-      final lists = next.value;
-      if (lists != null) _rebuildTabs(lists);
-    });
     // アカウントを切り替えるとホームに戻されるので、タブもそれに合わせる
     ref.listen(selectedTimelineProvider, (_, next) {
       final index = _sources.indexOf(next);
@@ -220,6 +210,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         appBar: AppBar(
           title: Text(_titles[_currentIndex]),
           actions: [
+            if (_currentIndex == 0)
+              IconButton(
+                icon: const Icon(Icons.list_alt_outlined),
+                tooltip: 'リスト',
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const UserListsScreen()),
+                ),
+              ),
             if (_currentIndex == 3)
               IconButton(
                 icon: const Icon(Icons.settings_outlined),
