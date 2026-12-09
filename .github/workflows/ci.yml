@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # goldens ジョブが画像をコミットしたあと、そのコミットで CI を走らせるため
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,8 +25,45 @@ jobs:
           dart run build_runner build
           git diff --exit-code
       - run: flutter analyze lib/ test/
-      # ゴールデンは macOS で描いた画像なので Linux では外す (dart_test.yaml 参照)
+      # ゴールデンは goldens ジョブで見る
       - run: flutter test --exclude-tags golden
+
+  # 画面の見た目が変わったら、描き直したゴールデン画像を PR にコミットする。
+  # PR の Files changed で変更前後の画像を見比べられるようにするため
+  goldens:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      # 同じリポジトリのブランチからの PR では、画像をコミットできるように PR のブランチを取得する
+      - uses: actions/checkout@v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
+      # ゴールデンの日本語は Noto Sans CJK で描く (test/support/golden_support.dart)
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      - uses: jdx/mise-action@v2.4.4
+      - run: flutter pub get
+      - run: flutter test --tags golden --update-goldens
+      - name: Commit updated goldens
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add --all -- '*.png'
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'test: ゴールデン画像を更新'
+          git push origin "HEAD:$GITHUB_HEAD_REF"
+          # GITHUB_TOKEN での push では CI が走らないので、コミットしたブランチで CI を起動する
+          gh workflow run ci.yml --ref "$GITHUB_HEAD_REF"
+          echo "::notice::ゴールデン画像を更新してコミットした。PR の Files changed で見た目の変化を確認する"
+      # main やフォークからの PR、手動実行では、画像が古ければ失敗させる
+      - name: Check goldens are up to date
+        run: git diff --exit-code --stat -- '*.png'
 
   build-android:
     runs-on: ubuntu-latest
