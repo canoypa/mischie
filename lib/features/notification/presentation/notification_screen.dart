@@ -14,6 +14,7 @@ import 'package:mischie/features/notification/domain/notification_item.dart';
 import 'package:mischie/features/notification/domain/notification_label.dart';
 import 'package:mischie/features/notification/domain/notification_notifier.dart';
 import 'package:mischie/features/timeline/domain/user.dart';
+import 'package:mischie/features/timeline/presentation/note_card.dart';
 import 'package:mischie/features/timeline/presentation/note_detail_screen.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
@@ -182,130 +183,176 @@ class _NotificationTile extends ConsumerWidget {
       overlay: {...?item.note?.emojis, ...?item.note?.reactionEmojis},
     );
 
-    return ListTile(
-      leading: SizedBox(
-        width: 48,
-        height: 48,
-        child: Stack(
-          children: [
-            // アイコンからは相手のプロフィールへ。通知そのもののタップ先
-            // （ノート）とは期待される行き先が違う。
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: leadUser == null
-                    ? null
-                    : () => openUserProfile(
-                        context,
-                        leadUser.id,
-                        initialUser: leadUser,
-                      ),
-                child: DecoratedAvatar(
-                  size: 48,
-                  avatarUrl: leadUser?.avatarUrl,
-                  isCat: leadUser?.isCat ?? false,
-                  avatarBlurhash: leadUser?.avatarBlurhash,
-                  decorations: leadUser?.avatarDecorations ?? const [],
-                ),
-              ),
-            ),
-            Positioned(
-              right: 0,
-              bottom: 0,
-              child: Container(
-                width: 20,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: badgeColor,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: colorScheme.surface, width: 1.5),
-                ),
-                child: Icon(label.icon, size: 12, color: onBadgeColor),
-              ),
-            ),
-          ],
-        ),
-      ),
-      title: isGrouped
-          ? _GroupedTitle(
-              actors: groupActors,
-              label: label,
-              serverEmojis: serverEmojis,
-            )
-          : label.hasActor
-          ? Row(
-              children: [
-                Flexible(
-                  child: MfmText(
-                    username,
-                    emojis: serverEmojis,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+    final avatar = SizedBox(
+      width: 48,
+      height: 48,
+      child: Stack(
+        children: [
+          // アイコンからは相手のプロフィールへ。通知そのもののタップ先
+          // （ノート）とは期待される行き先が違う。
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: leadUser == null
+                  ? null
+                  : () => openUserProfile(
+                      context,
+                      leadUser.id,
+                      initialUser: leadUser,
                     ),
-                  ),
+              child: DecoratedAvatar(
+                size: 48,
+                avatarUrl: leadUser?.avatarUrl,
+                isCat: leadUser?.isCat ?? false,
+                avatarBlurhash: leadUser?.avatarBlurhash,
+                decorations: leadUser?.avatarDecorations ?? const [],
+              ),
+            ),
+          ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: badgeColor,
+                shape: BoxShape.circle,
+                border: Border.all(color: colorScheme.surface, width: 1.5),
+              ),
+              child: Icon(label.icon, size: 12, color: onBadgeColor),
+            ),
+          ),
+        ],
+      ),
+    );
+    final title = isGrouped
+        ? _GroupedTitle(
+            actors: groupActors,
+            label: label,
+            serverEmojis: serverEmojis,
+          )
+        : label.hasActor
+        ? Row(
+            children: [
+              Flexible(
+                // 名前が長くても見出しは 1 行に収め、何の通知かを先に見せる。
+                child: MfmText(
+                  username,
+                  emojis: serverEmojis,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
                 ),
-                if (handle != null)
-                  Text(
+              ),
+              if (handle != null)
+                Flexible(
+                  child: Text(
                     ' $handle',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
-                Text(
-                  ' ${label.text}',
-                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
-              ],
-            )
-          : Text(label.text, style: Theme.of(context).textTheme.bodyMedium),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (isGrouped) _GroupedAvatars(item: item, emojis: noteEmojis),
-          // CW 付きのノートは、本文ではなく注意書きを出す（一覧で中身を見せない）
-          if (item.note?.cw ?? item.note?.text case final summary?)
-            MfmText(
-              summary,
-              emojis: noteEmojis,
-              host: item.note!.user.host,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
+              Text(
+                ' ${label.text}',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          )
+        : Text(label.text, style: Theme.of(context).textTheme.bodyMedium);
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (isGrouped) _GroupedAvatars(item: item, emojis: noteEmojis),
+        // CW 付きのノートは、本文ではなく注意書きを出す（一覧で中身を見せない）
+        if (item.note?.cw ?? item.note?.text case final summary?)
+          MfmText(
+            summary,
+            emojis: noteEmojis,
+            host: item.note!.user.host,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
             ),
-          if (!isGrouped && item.reaction != null)
-            MfmText(
-              item.reaction!,
-              emojis: noteEmojis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          if (item.type == 'receiveFollowRequest' && leadUser != null)
-            _FollowRequestActions(userId: leadUser.id),
-        ],
-      ),
-      trailing: Text(time, style: Theme.of(context).textTheme.bodySmall),
-      onTap: () {
-        final note = item.note;
-        if (note != null) {
-          openNoteDetail(context, note);
+          ),
+        if (!isGrouped && item.reaction != null)
+          MfmText(
+            item.reaction!,
+            emojis: noteEmojis,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        if (item.type == 'receiveFollowRequest' && leadUser != null)
+          _FollowRequestActions(userId: leadUser.id),
+      ],
+    );
+    void onTap() {
+      final note = item.note;
+      if (note != null) {
+        openNoteDetail(context, note);
+        return;
+      }
+      switch (item.type) {
+        case 'chatRoomInvitationReceived':
+          openOnServer(ref, '/chat');
           return;
-        }
-        switch (item.type) {
-          case 'chatRoomInvitationReceived':
-            openOnServer(ref, '/chat');
-            return;
-          case 'achievementEarned':
-            openOnServer(ref, '/my/achievements');
-            return;
-          case 'exportCompleted':
-            Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const DriveScreen()));
-            return;
-        }
-        if (leadUser != null) {
-          openUserProfile(context, leadUser.id, initialUser: leadUser);
-        }
-      },
+        case 'achievementEarned':
+          openOnServer(ref, '/my/achievements');
+          return;
+        case 'exportCompleted':
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const DriveScreen()));
+          return;
+      }
+      if (leadUser != null) {
+        openUserProfile(context, leadUser.id, initialUser: leadUser);
+      }
+    }
+
+    // ListTile だと時刻が行の縦中央・右端に離れ、何の時刻か追いにくい。
+    // 見出しと同じ行に置き、項目は区切り線で分ける。
+    return DecoratedBox(
+      decoration: noteSeparator(context),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              avatar,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: title),
+                        const SizedBox(width: 8),
+                        Text(
+                          time,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    body,
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -337,6 +384,8 @@ class _GroupedTitle extends StatelessWidget {
           child: MfmText(
             firstName,
             emojis: serverEmojis,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(
               context,
             ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
