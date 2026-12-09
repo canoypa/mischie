@@ -20,7 +20,10 @@ jobs:
           echo "::error::リリースは main から実行する"
           exit 1
 
+      # v* タグはルールセットでデプロイキー以外の作成を禁じているので、そのキーで取得してタグを push する
       - uses: actions/checkout@v4.4.0
+        with:
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
       # 版は日付 (日本時間) から決める。同じ日に 2 回目以降なら末尾に -2, -3 ... を付ける。
       # versionCode は YYMMDDNN で、日付と回数が進めば必ず増える (ストアは減る更新を受け付けない)
@@ -89,14 +92,15 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk "dist/mischie-$TAG.apk"
           cp build/app/outputs/bundle/release/app-release.aab "dist/mischie-$TAG.aab"
 
-      # タグはここで実行したコミットに付く
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
           gh release create "$TAG" dist/* \
-            --target "$GITHUB_SHA" \
+            --verify-tag \
             --title "$TAG" \
             --generate-notes
 
