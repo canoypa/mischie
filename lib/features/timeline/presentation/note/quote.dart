@@ -56,30 +56,18 @@ class QuotedNote extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Flexible(
-                            child: EmojiText(
-                              user.name ?? user.username,
-                              emojis: emojis,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              handle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
+                      child: EmojiText(
+                        user.name ?? user.username,
+                        emojis: emojis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                        trailing: [
+                          TextSpan(
+                            text: '  $handle',
+                            style: TextStyle(
+                              fontWeight: FontWeight.normal,
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],

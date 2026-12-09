@@ -163,11 +163,18 @@ class _NoteCardState extends ConsumerState<NoteCard> {
                   name: EmojiText(
                     note.user.name ?? note.user.username,
                     emojis: emojis,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
+                    trailing: [
+                      TextSpan(
+                        text: '  ${note.user.acct}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.normal,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                   handle: note.user.acct,
                   onTap: () => _openProfile(note.user),
@@ -197,6 +204,9 @@ class _NoteCardState extends ConsumerState<NoteCard> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
+                          // 名前と時刻の文字の下端をそろえる。
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
                           children: [
                             Expanded(
                               child: GestureDetector(
@@ -224,7 +234,13 @@ class _NoteCardState extends ConsumerState<NoteCard> {
                                 DateTime.parse(displayNote.createdAt),
                                 locale: 'ja',
                               ),
-                              style: Theme.of(context).textTheme.bodySmall,
+                              // 通知一覧と同じく、名前より一段控えめにする。
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
                             ),
                           ],
                         ),
@@ -358,31 +374,19 @@ class _UserName extends StatelessWidget {
     final displayName = user.name ?? user.username;
     final handle = user.acct;
 
-    // 通知一覧と揃えて、横並びの 1 行に収める。
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      children: [
-        Flexible(
-          child: EmojiText(
-            displayName,
-            emojis: emojis,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            handle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+    // 名前とハンドルを 1 つの文にして、1 行に収める。
+    return EmojiText(
+      displayName,
+      emojis: emojis,
+      style: Theme.of(
+        context,
+      ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+      trailing: [
+        TextSpan(
+          text: '  $handle',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.normal,
           ),
         ),
       ],
@@ -405,8 +409,10 @@ class _RenoteHeader extends StatelessWidget {
   final String? avatarUrl;
   final String? avatarBlurhash;
 
-  /// 表示名。絵文字の描き方はサービスごとに違うので、組み立てたものを受け取る。
+  /// 表示名とハンドル。絵文字の描き方はサービスごとに違うので、組み立てたものを受け取る。
   final Widget name;
+
+  /// 読み上げ用。
   final String handle;
   final VoidCallback onTap;
 
@@ -439,15 +445,6 @@ class _RenoteHeader extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Flexible(child: name),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        handle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: labelStyle,
-                      ),
-                    ),
                   ],
                 ),
               ),

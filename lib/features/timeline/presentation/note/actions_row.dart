@@ -44,6 +44,9 @@ class NoteActionsRow extends ConsumerWidget {
       children: [
         _ActionButton(
           icon: Icons.reply,
+          // 左端のアイコンを本文の左端にそろえる。
+          padding: const EdgeInsets.only(right: 14),
+          minWidth: 50,
           count: note.repliesCount,
           tooltip: '返信',
           onPressed: () => _openReply(context),
@@ -72,6 +75,9 @@ class NoteActionsRow extends ConsumerWidget {
         _ActionButton(
           icon: Icons.more_horiz,
           tooltip: 'その他',
+          // 右端のアイコンを時刻の右端にそろえる。
+          minWidth: 48,
+          padding: const EdgeInsets.only(left: 28),
           onPressed: () => _showMoreMenu(context, ref, isMine: isMine),
         ),
       ],
@@ -523,8 +529,12 @@ class _ActionButton extends StatelessWidget {
     this.count,
     this.color,
     this.onLongPress,
+    this.minWidth = 64,
+    this.padding = const EdgeInsets.symmetric(horizontal: 14),
   });
 
+  final double minWidth;
+  final EdgeInsets padding;
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
@@ -544,10 +554,12 @@ class _ActionButton extends StatelessWidget {
         onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(24),
         // 隣り合うボタンの押し間違いを防ぐため、48 未満にしない。
+        // 数の有無で幅が変わると、ノートごとにボタンの位置がずれて見えるので、
+        // 2 桁の数まで収まる幅をそろえて取る。
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          constraints: BoxConstraints(minWidth: minWidth, minHeight: 48),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            padding: padding,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

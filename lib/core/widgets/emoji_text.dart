@@ -19,6 +19,7 @@ class EmojiText extends StatelessWidget {
     this.style,
     this.maxLines = 1,
     this.overflow = TextOverflow.ellipsis,
+    this.trailing = const [],
   });
 
   final String text;
@@ -26,6 +27,10 @@ class EmojiText extends StatelessWidget {
   final TextStyle? style;
   final int? maxLines;
   final TextOverflow? overflow;
+
+  /// 名前のあとに続けるもの（ハンドルなど）。同じ 1 行に入れておくと、
+  /// 長い名前でも余白を残さずに詰めて省略でき、ベースラインもそろう。
+  final List<InlineSpan> trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +60,7 @@ class EmojiText extends StatelessWidget {
       last = match.end;
     }
     if (last < text.length) spans.add(TextSpan(text: text.substring(last)));
+    spans.addAll(trailing);
 
     return Text.rich(
       TextSpan(children: spans),
