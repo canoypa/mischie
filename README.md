@@ -53,11 +53,13 @@ flutter build apk --release
 
 ### リリース
 
-`vX.Y.Z` のタグを push すると、署名済みの APK と AAB を作って GitHub Release に添付する（`.github/workflows/release.yml`）。versionName はタグの `X.Y.Z`、versionCode は `X*1000000 + Y*1000 + Z`。
+GitHub の Actions で Release ワークフローを main に対して実行すると、署名済みの APK と AAB を作って GitHub Release に添付する（`.github/workflows/release.yml`）。版は実行した日付（日本時間）から自動で決まる。
+
+- versionName: `2026.12.9`。同じ日の 2 回目以降は `2026.12.9.2` のように末尾が増える
+- versionCode: `YYMMDDNN`（例: `26120901`）
 
 ```sh
-git tag v1.0.0
-git push origin v1.0.0
+gh workflow run release.yml --ref main
 ```
 
 ## ライセンス

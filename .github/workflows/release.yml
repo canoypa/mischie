@@ -1,12 +1,10 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 permissions:
@@ -16,26 +14,35 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::リリースは main から実行する"
+          exit 1
+
       - uses: actions/checkout@v4.4.0
 
-      # タグ vX.Y.Z から versionName と versionCode を決める。
-      # versionCode はタグが進めば必ず増えるようにする (ストアは減る更新を受け付けない)
-      - name: Resolve version from tag
+      # 版は日付 (日本時間) から決める。同じ日に 2 回目以降なら末尾に .2, .3 ... を付ける。
+      # versionCode は YYMMDDNN で、日付と回数が進めば必ず増える (ストアは減る更新を受け付けない)
+      - name: Decide version
         id: version
         run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-            echo "::error::タグは vX.Y.Z の形にする: $GITHUB_REF_NAME"
+          today=$(TZ=Asia/Tokyo date +%Y.%-m.%-d)
+          ymd=$(TZ=Asia/Tokyo date +%y%m%d)
+          tags=$(git ls-remote --tags --refs origin | sed 's|.*refs/tags/||')
+          n=1
+          name=$today
+          while grep -qx "v$name" <<<"$tags"; do
+            n=$((n + 1))
+            name=$today.$n
+          done
+          if (( n > 99 )); then
+            echo "::error::同じ日のリリースは 99 回まで"
             exit 1
           fi
-          major=$((10#${BASH_REMATCH[1]}))
-          minor=$((10#${BASH_REMATCH[2]}))
-          patch=$((10#${BASH_REMATCH[3]}))
-          if (( minor > 999 || patch > 999 || major > 2099 )); then
-            echo "::error::versionCode に収まらない版: $GITHUB_REF_NAME"
-            exit 1
-          fi
-          echo "name=$major.$minor.$patch" >> "$GITHUB_OUTPUT"
-          echo "code=$((major * 1000000 + minor * 1000 + patch))" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$((10#$ymd * 100 + n))" >> "$GITHUB_OUTPUT"
+          echo "tag=v$name" >> "$GITHUB_OUTPUT"
 
       # Flutter / JDK は mise.toml の版を使う
       - uses: jdx/mise-action@v2.4.4
@@ -66,20 +73,23 @@ jobs:
         env:
           VERSION_NAME: ${{ steps.version.outputs.name }}
           VERSION_CODE: ${{ steps.version.outputs.code }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           flutter build apk --release --build-name="$VERSION_NAME" --build-number="$VERSION_CODE"
           flutter build appbundle --release --build-name="$VERSION_NAME" --build-number="$VERSION_CODE"
           mkdir dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/mischie-$GITHUB_REF_NAME.apk"
-          cp build/app/outputs/bundle/release/app-release.aab "dist/mischie-$GITHUB_REF_NAME.aab"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/mischie-$TAG.apk"
+          cp build/app/outputs/bundle/release/app-release.aab "dist/mischie-$TAG.aab"
 
+      # タグはここで実行したコミットに付く
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --verify-tag \
-            --title "$GITHUB_REF_NAME" \
+          gh release create "$TAG" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
             --generate-notes
 
       # Google Play へ出すときは、ここで dist/ の .aab を内部テストトラックへアップロードする
