@@ -141,21 +141,21 @@ class _NoteCardState extends ConsumerState<NoteCard> {
     final channel = displayNote.channel;
     final channelColor = parseChannelColor(channel?.color);
 
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      shape: channelColor == null
-          ? null
-          : RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: channelColor, width: 3),
-            ),
+    // カードを並べると縁と余白が重なってうるさいので、区切り線だけで分ける。
+    return DecoratedBox(
+      decoration: noteSeparator(context, accent: channelColor),
       // InkWell で包むとスクロールが重くなるので、GestureDetector を使う。
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap ?? () => openNoteDetail(context, displayNote),
         child: Padding(
           // 下はアクション行のタップ領域が余白を兼ねるので詰める。
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 2),
+          padding: EdgeInsets.fromLTRB(
+            channelColor == null ? 16 : 13,
+            12,
+            16,
+            2,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -450,11 +450,10 @@ class _WordMutedNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    return DecoratedBox(
+      decoration: noteSeparator(context),
       child: InkWell(
         onTap: onReveal,
-        borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Text(
@@ -467,4 +466,19 @@ class _WordMutedNote extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 一覧の項目どうしの区切り。通知一覧でも使う。
+///
+/// [accent] はチャンネルの色。左端に帯で出す。
+BoxDecoration noteSeparator(BuildContext context, {Color? accent}) {
+  final line = Theme.of(context).colorScheme.outlineVariant;
+  return BoxDecoration(
+    border: Border(
+      left: accent == null
+          ? BorderSide.none
+          : BorderSide(color: accent, width: 3),
+      bottom: BorderSide(color: line, width: 0.5),
+    ),
+  );
 }
