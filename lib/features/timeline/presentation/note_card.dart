@@ -142,9 +142,9 @@ class _NoteCardState extends ConsumerState<NoteCard> {
     final channelColor = parseChannelColor(channel?.color);
 
     // カードを並べると縁と余白が重なってうるさいので、区切り線だけで分ける。
-    // チャンネルの色は枠や帯にすると強すぎるので、下のチャンネル名にだけ添える。
+    // チャンネルの投稿は、ひと目で分かるよう左端に細い色の帯を付ける。
     return DecoratedBox(
-      decoration: noteSeparator(context),
+      decoration: noteSeparator(context, accent: channelColor),
       // InkWell で包むとスクロールが重くなるので、GestureDetector を使う。
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -421,15 +421,6 @@ class _RenoteHeader extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
-          // 本文側のアイコンの列に揃える。
-          SizedBox(
-            width: 48,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: Icon(Icons.repeat, size: 16, color: colorScheme.secondary),
-            ),
-          ),
-          const SizedBox(width: 12),
           Flexible(
             child: Semantics(
               button: true,
@@ -461,7 +452,9 @@ class _RenoteHeader extends StatelessWidget {
               ),
             ),
           ),
-          Text(' がリノート', style: labelStyle),
+          const SizedBox(width: 4),
+          Icon(Icons.repeat, size: 14, color: labelStyle?.color),
+          Text(' リノート', style: labelStyle),
         ],
       ),
     );
@@ -535,12 +528,20 @@ class _WordMutedNote extends StatelessWidget {
   }
 }
 
+const _accentWidth = 3.0;
+
 /// 一覧の項目どうしの区切り。通知一覧でも使う。
-BoxDecoration noteSeparator(BuildContext context) => BoxDecoration(
-  border: Border(
-    bottom: BorderSide(
-      color: Theme.of(context).colorScheme.outlineVariant,
-      width: 0.5,
-    ),
-  ),
-);
+///
+/// [accent] はチャンネルの色。左端に細い帯で出す。
+BoxDecoration noteSeparator(BuildContext context, {Color? accent}) =>
+    BoxDecoration(
+      border: Border(
+        left: accent == null
+            ? BorderSide.none
+            : BorderSide(color: accent, width: _accentWidth),
+        bottom: BorderSide(
+          color: Theme.of(context).colorScheme.outlineVariant,
+          width: 0.5,
+        ),
+      ),
+    );
