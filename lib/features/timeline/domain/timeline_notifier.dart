@@ -62,6 +62,9 @@ class TimelineNotifier extends AsyncNotifier<List<Note>> {
 
   final pendingCount = ValueNotifier<int>(0);
 
+  /// スワイプ中に隣のタブを描くための、読み込み済みのノート。
+  List<Note>? cachedNotes(TimelineSource source) => _cache[source];
+
   /// 出現アニメーション用。UI が読んだら取り除く。
   final Set<String> justInserted = {};
 

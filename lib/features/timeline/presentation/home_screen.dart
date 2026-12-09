@@ -41,12 +41,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   // ホームは下のタブが種類を示すので、タイトルはアプリ名にする
   static const _titles = ['Mischie', '検索', '通知', 'プロフィール'];
 
-  final _screens = [
-    TimelineScreen(),
+  final _otherScreens = [
     const SearchScreen(),
     NotificationScreen(),
     const ProfileScreen(),
   ];
+
+  /// 上に戻す操作をそのタブの画面へ届けるためのキー。
+  final Map<TimelineSource, GlobalKey<TimelineScreenState>> _timelineKeys = {};
+
+  GlobalKey<TimelineScreenState> _timelineKey(TimelineSource source) =>
+      _timelineKeys.putIfAbsent(source, GlobalKey.new);
+
+  TimelineScreenState? get _currentTimeline =>
+      _timelineKey(_sources[_timelineTabIndex]).currentState;
 
   @override
   void initState() {
@@ -78,7 +86,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
     _savedSourceKey = null;
     if (index == _timelineTabIndex) return;
-    _timelineTabIndex = index;
+    setState(() => _timelineTabIndex = index);
     _tabController.index = index;
     ref.read(selectedTimelineProvider.notifier).source = _sources[index];
   }
@@ -118,6 +126,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       _tabController = _createTabController(initialIndex: index);
     });
     previous.dispose();
+    _timelineKeys.removeWhere((source, _) => !sources.contains(source));
     _restoreSelection();
   }
 
@@ -134,11 +143,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // indexIsChanging を待つとタブの切り替えアニメーション分だけ
     // 表示が遅れるので、index が動いた時点で切り替える
     if (_tabController.index == _timelineTabIndex) return;
-    _timelineTabIndex = _tabController.index;
+    setState(() => _timelineTabIndex = _tabController.index);
     final source = _sources[_timelineTabIndex];
     ref.read(selectedTimelineProvider.notifier).source = source;
     ref.read(prefsStoreProvider).write(_sourcePrefKey, source.storageKey);
-    timelineScreenKey.currentState?.jumpToTop();
   }
 
   void _openComposeWithShared(List<SharedMediaFile> media) {
@@ -176,7 +184,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     if (i == _currentIndex) {
       switch (i) {
         case 0:
-          timelineScreenKey.currentState?.scrollToTop();
+          _currentTimeline?.scrollToTop();
         case 2:
           notificationScreenKey.currentState?.scrollToTop();
       }
@@ -199,7 +207,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     ref.listen(selectedTimelineProvider, (_, next) {
       final index = _sources.indexOf(next);
       if (index < 0 || index == _tabController.index) return;
-      _timelineTabIndex = index;
+      setState(() => _timelineTabIndex = index);
       _tabController.index = index;
     });
 
@@ -232,13 +240,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   onTap: (index) {
                     if (!_tabController.indexIsChanging &&
                         index == _timelineTabIndex) {
-                      timelineScreenKey.currentState?.scrollToTop();
+                      _currentTimeline?.scrollToTop();
                     }
                   },
                 )
               : null,
         ),
-        body: IndexedStack(index: _currentIndex, children: _screens),
+        body: IndexedStack(
+          index: _currentIndex,
+          children: [
+            TabBarView(
+              controller: _tabController,
+              children: [
+                for (final (i, source) in _sources.indexed)
+                  // 新着の受信は選択中のタブだけで行い、隣は読み込み済みの分を見せる
+                  i == _timelineTabIndex
+                      ? TimelineScreen(
+                          key: _timelineKey(source),
+                          source: source,
+                        )
+                      : TimelinePreview(source: source),
+              ],
+            ),
+            ..._otherScreens,
+          ],
+        ),
         floatingActionButton: FloatingActionButton(
           tooltip: 'ノートを書く',
           onPressed: () => Navigator.of(
