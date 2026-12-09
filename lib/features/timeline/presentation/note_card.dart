@@ -4,6 +4,7 @@ import 'package:mischie/core/emoji/layered_emojis.dart';
 import 'package:mischie/core/error/error_handler.dart';
 import 'package:mischie/core/widgets/collapsible_content.dart';
 import 'package:mischie/core/widgets/decorated_avatar.dart';
+import 'package:mischie/core/widgets/emoji_text.dart';
 import 'package:mischie/core/widgets/mfm_text.dart';
 import 'package:mischie/features/profile/domain/profile_notifier.dart';
 import 'package:mischie/features/profile/presentation/user_profile_screen.dart';
@@ -159,7 +160,7 @@ class _NoteCardState extends ConsumerState<NoteCard> {
                 _RenoteHeader(
                   avatarUrl: note.user.avatarUrl,
                   avatarBlurhash: note.user.avatarBlurhash,
-                  name: MfmText(
+                  name: EmojiText(
                     note.user.name ?? note.user.username,
                     emojis: emojis,
                     maxLines: 1,
@@ -363,7 +364,7 @@ class _UserName extends StatelessWidget {
       textBaseline: TextBaseline.alphabetic,
       children: [
         Flexible(
-          child: MfmText(
+          child: EmojiText(
             displayName,
             emojis: emojis,
             maxLines: 1,

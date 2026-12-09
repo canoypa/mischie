@@ -7,6 +7,7 @@ import 'package:mischie/core/widgets/scrollable_message.dart';
 import 'package:mischie/core/error/error_handler.dart';
 import 'package:mischie/core/widgets/custom_emoji_image.dart';
 import 'package:mischie/core/widgets/decorated_avatar.dart';
+import 'package:mischie/core/widgets/emoji_text.dart';
 import 'package:mischie/core/widgets/mfm_text.dart';
 import 'package:mischie/features/drive/presentation/drive_screen.dart';
 import 'package:mischie/features/profile/presentation/user_profile_screen.dart';
@@ -234,10 +235,12 @@ class _NotificationTile extends ConsumerWidget {
           )
         : label.hasActor
         ? Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
               Flexible(
                 // 名前が長くても見出しは 1 行に収め、何の通知かを先に見せる。
-                child: MfmText(
+                child: EmojiText(
                   username,
                   emojis: serverEmojis,
                   maxLines: 1,
@@ -333,7 +336,8 @@ class _NotificationTile extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
                       children: [
                         Expanded(child: title),
                         const SizedBox(width: 8),
@@ -379,9 +383,11 @@ class _GroupedTitle extends StatelessWidget {
     final otherCount = actors.length - 1;
 
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
       children: [
         Flexible(
-          child: MfmText(
+          child: EmojiText(
             firstName,
             emojis: serverEmojis,
             maxLines: 1,

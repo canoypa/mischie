@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mischie/core/emoji/layered_emojis.dart';
 import 'package:mischie/core/widgets/decorated_avatar.dart';
+import 'package:mischie/core/widgets/emoji_text.dart';
 import 'package:mischie/core/widgets/mfm_text.dart';
 import 'package:mischie/features/profile/presentation/user_profile_screen.dart';
 import 'package:mischie/features/timeline/domain/note.dart';
@@ -60,7 +61,7 @@ class QuotedNote extends StatelessWidget {
                         textBaseline: TextBaseline.alphabetic,
                         children: [
                           Flexible(
-                            child: MfmText(
+                            child: EmojiText(
                               user.name ?? user.username,
                               emojis: emojis,
                               maxLines: 1,
