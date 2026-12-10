@@ -10,7 +10,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 const _clientId = 'https://mischie.tepbyte.dev/';
-
 /// OAuth のコールバックを受けるスキーム。debug ビルドは本番版と並べて入れた
 /// ときに取り合わないよう別にする。AndroidManifest の oauthScheme と揃える。
 const oauthScheme = kDebugMode ? 'mischie-debug' : 'mischie';
