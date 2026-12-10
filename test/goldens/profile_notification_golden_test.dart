@@ -50,6 +50,19 @@ Note _note(String text) => Note(
   text: text,
 );
 
+// リノート通知の note はリノートそのもので、本文は元のノートにある。
+Note _renote() => Note(
+  id: 'rn1',
+  createdAt: DateTime.now().toIso8601String(),
+  user: _user,
+  renote: _note('リノートされたノート'),
+);
+
+// フォローし返すボタンは、相手の関係を取れてから出る。
+final _followerDetail = userDetailProvider('u1').overrideWith(
+  (ref) async => const UserDetailed(id: 'u1', username: 'frank', name: 'Frank'),
+);
+
 // 8 人にして、上限を超えた分の "+N" 表示も見る。
 NotificationItem _groupedReaction() => NotificationItem(
   id: 'g-reaction',
@@ -86,18 +99,20 @@ void main() {
   testWidgets('通知の種別表示', (tester) async {
     // 既定の高さでは末尾のまとめ通知が描かれない。
     addTearDown(tester.view.reset);
-    tester.view.physicalSize = const Size(800, 900);
+    tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
     await pumpGolden(
       tester,
       Scaffold(body: NotificationScreen()),
       overrides: [
+        _followerDetail,
         notificationNotifierProvider.overrideWith(
           () => _StubNotifications([
             _item('reaction', reaction: '👍', note: _note('リアクションされたノート')),
             _item('reply', note: _note('返信の本文')),
-            _item('renote', note: _note('リノートされたノート')),
+            _item('renote', note: _renote()),
             _item('mention', note: _note('@frank めんしょん')),
+            _item('quote', note: _note('引用した側の本文')),
             _item('follow'),
             // 相手のいない通知でも文が壊れないこと
             _item('pollEnded'),
@@ -119,18 +134,19 @@ void main() {
   // 種別バッジのコントラストをダークで見る。
   testWidgets('通知の種別表示 / ダーク', (tester) async {
     addTearDown(tester.view.reset);
-    tester.view.physicalSize = const Size(800, 900);
+    tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
     await pumpGolden(
       tester,
       Scaffold(body: NotificationScreen()),
       brightness: Brightness.dark,
       overrides: [
+        _followerDetail,
         notificationNotifierProvider.overrideWith(
           () => _StubNotifications([
             _item('reaction', reaction: '👍', note: _note('リアクションされたノート')),
             _item('reply', note: _note('返信の本文')),
-            _item('renote', note: _note('リノートされたノート')),
+            _item('renote', note: _renote()),
             _item('follow'),
             // 相手のいない通知でも文が壊れないこと
             _item('pollEnded'),
