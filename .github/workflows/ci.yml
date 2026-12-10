@@ -40,8 +40,8 @@ jobs:
       - uses: actions/checkout@v4.4.0
         with:
           ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
-      # ゴールデンの日本語は Noto Sans CJK で描く (test/support/golden_support.dart)
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      # ゴールデンの日本語と絵文字は Noto Sans CJK / Noto Color Emoji で描く (test/support/golden_support.dart)
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-noto-color-emoji
       - uses: jdx/mise-action@v2.4.4
       - run: flutter pub get
       - run: flutter test --tags golden --update-goldens
