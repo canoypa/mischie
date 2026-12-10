@@ -1,3 +1,6 @@
+// mfm パッケージは旧 Material ライブラリの Theme を読むため、橋渡しに使う。
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as legacy;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mfm/mfm.dart';
@@ -86,7 +89,7 @@ class _MfmTextState extends ConsumerState<MfmText> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final linkColor = colorScheme.primary;
-    return Mfm(
+    final mfm = Mfm(
       mfmNode: _parsed,
       style: widget.style,
       maxLines: widget.maxLines,
@@ -108,5 +111,39 @@ class _MfmTextState extends ConsumerState<MfmText> {
       hashtagTap: _hashtagTap,
       mentionTap: _mentionTap,
     );
+    // mfm は旧ライブラリの Theme.of で本文の色を決める。アプリのテーマは
+    // material_ui 側にしかないので、渡さないと常に既定の明るいテーマの黒文字になり、
+    // ダークテーマでは読めなくなる。
+    return legacy.Theme(
+      data: _legacyThemes[colorScheme] ??= _legacyTheme(colorScheme),
+      child: mfm,
+    );
   }
 }
+
+/// ThemeData の生成は重いので、ノートごとに作らず配色ごとに使い回す。
+final _legacyThemes = Expando<legacy.ThemeData>();
+
+legacy.ThemeData _legacyTheme(ColorScheme c) => legacy.ThemeData(
+  useMaterial3: true,
+  colorScheme: legacy.ColorScheme(
+    brightness: c.brightness,
+    primary: c.primary,
+    onPrimary: c.onPrimary,
+    primaryContainer: c.primaryContainer,
+    onPrimaryContainer: c.onPrimaryContainer,
+    secondary: c.secondary,
+    onSecondary: c.onSecondary,
+    secondaryContainer: c.secondaryContainer,
+    onSecondaryContainer: c.onSecondaryContainer,
+    tertiary: c.tertiary,
+    onTertiary: c.onTertiary,
+    error: c.error,
+    onError: c.onError,
+    surface: c.surface,
+    onSurface: c.onSurface,
+    onSurfaceVariant: c.onSurfaceVariant,
+    outline: c.outline,
+    outlineVariant: c.outlineVariant,
+  ),
+);
