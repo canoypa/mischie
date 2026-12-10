@@ -5,7 +5,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:mischie/core/api/misskey_api_client.dart';
 
 class EmojiCatalog {
-  const EmojiCatalog({required this.urls, required this.categories});
+  const EmojiCatalog({
+    required this.urls,
+    required this.categories,
+    this.aliases = const {},
+  });
 
   static const empty = EmojiCatalog(urls: {}, categories: {});
 
@@ -14,6 +18,9 @@ class EmojiCatalog {
 
   /// name → カテゴリ。カテゴリの無い絵文字は入らない。
   final Map<String, String> categories;
+
+  /// name → 別名（検索用のキーワード）。別名の無い絵文字は入らない。
+  final Map<String, List<String>> aliases;
 }
 
 class EmojiRepository {
@@ -33,6 +40,7 @@ class EmojiRepository {
       String? updatedAt,
       Map<String, String> emojis,
       Map<String, String>? categories,
+      Map<String, List<String>>? aliases,
     })?
   >
   _loadDisk() async {
@@ -46,6 +54,9 @@ class EmojiRepository {
         emojis: (json['emojis'] as Map<String, dynamic>).cast<String, String>(),
         categories: (json['categories'] as Map<String, dynamic>?)
             ?.cast<String, String>(),
+        aliases: (json['aliases'] as Map<String, dynamic>?)?.map(
+          (k, v) => MapEntry(k, (v as List<dynamic>).cast<String>()),
+        ),
       );
     } catch (_) {
       return null;
@@ -56,6 +67,7 @@ class EmojiRepository {
     String updatedAt,
     Map<String, String> emojis,
     Map<String, String> categories,
+    Map<String, List<String>> aliases,
   ) async {
     try {
       final file = await _cacheFile();
@@ -64,6 +76,7 @@ class EmojiRepository {
           'updatedAt': updatedAt,
           'emojis': emojis,
           'categories': categories,
+          'aliases': aliases,
         }),
       );
     } catch (_) {}
@@ -78,7 +91,7 @@ class EmojiRepository {
     }
   }
 
-  /// カテゴリの無い旧形式のキャッシュは取り直す。
+  /// カテゴリや別名の無い旧形式のキャッシュは取り直す。
   Future<EmojiCatalog> fetchCatalog() async {
     final cache = await _loadDisk();
     final serverUpdatedAt = await _fetchEmojisUpdatedAt();
@@ -86,11 +99,13 @@ class EmojiRepository {
     if (cache != null &&
         cache.emojis.isNotEmpty &&
         cache.categories != null &&
+        cache.aliases != null &&
         serverUpdatedAt != null &&
         serverUpdatedAt == cache.updatedAt) {
       return EmojiCatalog(
         urls: _withFallbacks(cache.emojis),
         categories: cache.categories!,
+        aliases: cache.aliases!,
       );
     }
 
@@ -106,11 +121,26 @@ class EmojiRepository {
           e['name'] as String: category,
     };
 
+    final aliases = <String, List<String>>{
+      for (final e in list)
+        if (e['aliases'] case final List<dynamic> raw)
+          if ([
+                for (final a in raw)
+                  if (a case final String s when s.trim().isNotEmpty) s.trim(),
+              ]
+              case final cleaned when cleaned.isNotEmpty)
+            e['name'] as String: cleaned,
+    };
+
     if (serverUpdatedAt != null) {
-      await _saveDisk(serverUpdatedAt, map, categories);
+      await _saveDisk(serverUpdatedAt, map, categories, aliases);
     }
 
-    return EmojiCatalog(urls: _withFallbacks(map), categories: categories);
+    return EmojiCatalog(
+      urls: _withFallbacks(map),
+      categories: categories,
+      aliases: aliases,
+    );
   }
 
   Map<String, String> _withFallbacks(Map<String, String> map) {
