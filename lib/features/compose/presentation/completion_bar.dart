@@ -27,8 +27,10 @@ class CompletionBar extends ConsumerWidget {
     final items = _items(ref);
     if (items.isEmpty) return const SizedBox.shrink();
 
+    final isEmoji = query.kind == CompletionKind.emoji;
+
     return Container(
-      height: 48,
+      height: isEmoji ? _emojiBarHeight : 48,
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
         border: Border(
@@ -41,6 +43,12 @@ class CompletionBar extends ConsumerWidget {
         itemCount: items.length,
         itemBuilder: (context, index) {
           final item = items[index];
+          if (isEmoji) {
+            return _EmojiTile(
+              item: item,
+              onTap: () => onSelected(item.replacement),
+            );
+          }
           return Center(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -62,6 +70,8 @@ class CompletionBar extends ConsumerWidget {
       ),
     );
   }
+
+  static const _emojiBarHeight = 76.0;
 
   List<_Item> _items(WidgetRef ref) {
     final needle = query.query.toLowerCase();
@@ -106,4 +116,57 @@ class _Item {
   final String label;
   final String replacement;
   final String? imageUrl;
+}
+
+/// 絵文字は見分けられることが第一なので、画像を大きく出して名前は下に小さく添える。
+class _EmojiTile extends StatelessWidget {
+  const _EmojiTile({required this.item, required this.onTap});
+
+  final _Item item;
+  final VoidCallback onTap;
+
+  static const _emojiSize = 36.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 56, maxWidth: 136),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                CustomEmojiImage(
+                  url: item.imageUrl!,
+                  size: _emojiSize,
+                  // 横長の絵文字も潰さずに出す
+                  maxWidth: 124,
+                  errorFallback: const SizedBox.square(
+                    dimension: _emojiSize,
+                    child: Icon(Icons.broken_image_outlined, size: 20),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
