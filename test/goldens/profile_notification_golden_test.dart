@@ -154,31 +154,7 @@ void main() {
       tester,
       const Scaffold(body: UserProfileView(userId: 'u1')),
       overrides: [
-        userDetailProvider('u1').overrideWith(
-          (ref) async => UserDetailed(
-            id: 'u1',
-            username: 'frank',
-            name: 'Frank',
-            description: 'よろしくお願いします。',
-            isCat: true,
-            followersCount: 128,
-            followingCount: 64,
-            notesCount: 1024,
-            location: 'どこか',
-            pinnedNotes: [
-              Note(
-                id: 'pinned1',
-                // 固定日時にすると相対時刻の表示が日ごとに変わり、
-                // 見た目が同じでもゴールデンが落ちる
-                createdAt: DateTime.now()
-                    .subtract(const Duration(hours: 4))
-                    .toIso8601String(),
-                user: _user,
-                text: 'ここに固定した投稿が出ます。',
-              ),
-            ],
-          ),
-        ),
+        userDetailProvider('u1').overrideWith((ref) async => _profile()),
       ],
     );
     await tester.pump();
@@ -188,4 +164,70 @@ void main() {
       matchesGoldenFile('profile_header.png'),
     );
   });
+
+  testWidgets('プロフィール / スクロールしても切り替えが上端に残る', (tester) async {
+    await pumpGolden(
+      tester,
+      const Scaffold(body: UserProfileView(userId: 'u1')),
+      overrides: [
+        userDetailProvider(
+          'u1',
+        ).overrideWith((ref) async => _profile(pinnedCount: 4)),
+      ],
+    );
+    await tester.pump();
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+
+    await expectLater(
+      find.byType(UserProfileView),
+      matchesGoldenFile('profile_filter_pinned.png'),
+    );
+  });
+
+  testWidgets('プロフィール / 返信を含むではピン留めを出さない', (tester) async {
+    await pumpGolden(
+      tester,
+      const Scaffold(body: UserProfileView(userId: 'u1')),
+      overrides: [
+        userDetailProvider(
+          'u1',
+        ).overrideWith((ref) async => _profile(pinnedCount: 4)),
+      ],
+    );
+    await tester.pump();
+    await tester.tap(find.text('返信を含む'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ピン留め'), findsNothing);
+    await expectLater(
+      find.byType(UserProfileView),
+      matchesGoldenFile('profile_filter_replies.png'),
+    );
+  });
 }
+
+UserDetailed _profile({int pinnedCount = 1}) => UserDetailed(
+  id: 'u1',
+  username: 'frank',
+  name: 'Frank',
+  description: 'よろしくお願いします。',
+  isCat: true,
+  followersCount: 128,
+  followingCount: 64,
+  notesCount: 1024,
+  location: 'どこか',
+  pinnedNotes: [
+    for (var i = 0; i < pinnedCount; i++)
+      Note(
+        id: 'pinned$i',
+        // 固定日時にすると相対時刻の表示が日ごとに変わり、
+        // 見た目が同じでもゴールデンが落ちる
+        createdAt: DateTime.now()
+            .subtract(Duration(hours: 4 + i))
+            .toIso8601String(),
+        user: _user,
+        text: i == 0 ? 'ここに固定した投稿が出ます。' : '固定した投稿 ${i + 1} つ目',
+      ),
+  ],
+);
