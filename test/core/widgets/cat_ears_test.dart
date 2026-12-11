@@ -1,37 +1,59 @@
 @Tags(['golden'])
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mischie/core/widgets/cat_ears.dart';
+import 'package:mischie/core/widgets/decorated_avatar.dart';
+
+/// 一覧・通知・プロフィールで使う大きさと、アイコンの色の明暗をそろえて並べる。
+Widget _row(Brightness brightness) => Theme(
+  data: ThemeData(
+    useMaterial3: true,
+    colorSchemeSeed: const Color(0xFFA8E800),
+    brightness: brightness,
+  ),
+  child: Builder(
+    builder: (context) => ColoredBox(
+      color: Theme.of(context).colorScheme.surface,
+      child: const Padding(
+        padding: EdgeInsets.all(12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 16,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            DecoratedAvatar(avatarUrl: null, size: 20, isCat: true),
+            DecoratedAvatar(avatarUrl: null, size: 48, isCat: true),
+            // 明るい色と暗い色のアイコン（blurhash の平均色）
+            DecoratedAvatar(
+              avatarUrl: null,
+              size: 48,
+              isCat: true,
+              avatarBlurhash: 'LCRp8-t7~q_3%M%MM{M{~qxuD%IU',
+            ),
+            DecoratedAvatar(
+              avatarUrl: null,
+              size: 48,
+              isCat: true,
+              avatarBlurhash: 'L03[%0IU00~q00xu00Rj00%M00of',
+            ),
+            DecoratedAvatar(avatarUrl: null, size: 96, isCat: true),
+          ],
+        ),
+      ),
+    ),
+  ),
+);
 
 void main() {
-  testWidgets('猫耳がアイコンの上に描かれる', (tester) async {
+  testWidgets('猫耳がアイコンの後ろから生える', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          backgroundColor: const Color(0xFF101010),
           body: Center(
-            child: SizedBox(
-              width: 120,
-              height: 120,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  const Positioned(
-                    top: -40,
-                    left: 0,
-                    right: 0,
-                    child: CatEars(width: 120, color: Color(0xFF6B4E3D)),
-                  ),
-                  Container(
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color(0xFF6B4E3D),
-                    ),
-                  ),
-                ],
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [_row(Brightness.light), _row(Brightness.dark)],
             ),
           ),
         ),
@@ -39,7 +61,7 @@ void main() {
     );
 
     await expectLater(
-      find.byType(Stack).first,
+      find.byType(Column).first,
       matchesGoldenFile('goldens/cat_ears.png'),
     );
   });

@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mischie/core/emoji/emoji_providers.dart';
 import 'package:mischie/core/error/error_handler.dart';
@@ -32,6 +33,8 @@ class _UserProfileViewState extends ConsumerState<UserProfileView> {
   bool _hasMore = true;
 
   UserNotesFilter _filter = UserNotesFilter.notes;
+
+  final _filterHeaderKey = GlobalKey();
 
   @override
   void initState() {
@@ -116,6 +119,30 @@ class _UserProfileViewState extends ConsumerState<UserProfileView> {
     }
   }
 
+  void _changeFilter(UserNotesFilter filter) {
+    if (filter == _filter) return;
+    // 下までスクロールした状態で切り替えたら、新しい一覧を先頭から見せる
+    final headerOffset = _filterHeaderOffset();
+    if (headerOffset != null &&
+        _scrollController.hasClients &&
+        _scrollController.offset > headerOffset) {
+      _scrollController.jumpTo(headerOffset);
+    }
+    setState(() {
+      _filter = filter;
+      _notes.clear();
+    });
+    _fetchInitial();
+  }
+
+  /// 切り替えボタンがちょうど画面上端に付くスクロール位置。
+  double? _filterHeaderOffset() {
+    final context = _filterHeaderKey.currentContext;
+    if (context == null) return null;
+    final sliver = context.findAncestorRenderObjectOfType<RenderSliver>();
+    return sliver?.constraints.precedingScrollExtent;
+  }
+
   Future<void> _refresh() async {
     ref.invalidate(userDetailProvider(widget.userId));
     await Future.wait([
@@ -154,7 +181,18 @@ class _UserProfileViewState extends ConsumerState<UserProfileView> {
                 userId: widget.userId,
               ),
             ),
-            if ((detailAsync.value?.pinnedNotes ?? const []).isNotEmpty)
+            // 固定ノートが多くても切り替えに手が届くよう、
+            // スクロールしても画面上端に残す
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _FilterHeaderDelegate(
+                key: _filterHeaderKey,
+                filter: _filter,
+                onChanged: _changeFilter,
+              ),
+            ),
+            if (_filter == UserNotesFilter.notes &&
+                (detailAsync.value?.pinnedNotes ?? const []).isNotEmpty)
               SliverList(
                 delegate: SliverChildListDelegate([
                   const _SectionLabel(icon: Icons.push_pin, label: 'ピン留め'),
@@ -166,26 +204,6 @@ class _UserProfileViewState extends ConsumerState<UserProfileView> {
                   const Divider(height: 24),
                 ]),
               ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: SegmentedButton<UserNotesFilter>(
-                  segments: [
-                    for (final filter in UserNotesFilter.values)
-                      ButtonSegment(value: filter, label: Text(filter.label)),
-                  ],
-                  selected: {_filter},
-                  showSelectedIcon: false,
-                  onSelectionChanged: (selected) {
-                    setState(() {
-                      _filter = selected.first;
-                      _notes.clear();
-                    });
-                    _fetchInitial();
-                  },
-                ),
-              ),
-            ),
             if (_loadingNotes && _notes.isEmpty)
               const SliverToBoxAdapter(
                 child: Padding(
@@ -284,6 +302,73 @@ class UserProfileScreen extends ConsumerWidget {
       body: UserProfileView(userId: userId, initialUser: initialUser),
     );
   }
+}
+
+class _FilterHeaderDelegate extends SliverPersistentHeaderDelegate {
+  _FilterHeaderDelegate({
+    required this.key,
+    required this.filter,
+    required this.onChanged,
+  });
+
+  final Key key;
+  final UserNotesFilter filter;
+  final ValueChanged<UserNotesFilter> onChanged;
+
+  static const _height = 56.0;
+
+  @override
+  double get minExtent => _height;
+
+  @override
+  double get maxExtent => _height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final colorScheme = Theme.of(context).colorScheme;
+    // 上端に付いている間は下のノートが透けないよう背景を塗り、
+    // 本文との境目が分かるよう線を引く
+    final stuck = shrinkOffset > 0 || overlapsContent;
+    return Material(
+      key: key,
+      color: colorScheme.surface,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: stuck ? colorScheme.outlineVariant : Colors.transparent,
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          // 高さが固定なので、ボタンは自分の高さのまま中央に置く
+          child: Align(
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<UserNotesFilter>(
+                segments: [
+                  for (final f in UserNotesFilter.values)
+                    ButtonSegment(value: f, label: Text(f.label)),
+                ],
+                selected: {filter},
+                showSelectedIcon: false,
+                onSelectionChanged: (selected) => onChanged(selected.first),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(_FilterHeaderDelegate oldDelegate) =>
+      filter != oldDelegate.filter || onChanged != oldDelegate.onChanged;
 }
 
 class _SectionLabel extends StatelessWidget {

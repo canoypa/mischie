@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mischie/core/widgets/custom_emoji_image.dart';
 import 'package:mischie/features/timeline/domain/note.dart';
@@ -75,9 +75,9 @@ class NoteReactions extends StatelessWidget {
       ..sort((a, b) => b.value.compareTo(a.value));
 
     return Wrap(
-      // 押し間違いを防ぐため、間隔は 8 取る。
-      spacing: 8,
-      runSpacing: 8,
+      // 押し間違いを防ぐため、間隔は空けておく。
+      spacing: 6,
+      runSpacing: 6,
       children: sorted.map((e) {
         final match = customEmojiPattern.firstMatch(e.key);
         final identifier = match?.group(1) ?? e.key;
@@ -170,17 +170,19 @@ class _ReactionChipState extends State<_ReactionChip>
   }
 
   // 横長の絵文字が潰れないよう、幅は縦横比のまま出して上限だけ切る。
-  static const _emojiSize = 24.0;
-  static const _emojiMaxWidth = 72.0;
-  static const _unicodeStyle = TextStyle(fontSize: 21);
+  // 本文より目立たないよう、絵文字も数字も控えめにする。
+  static const _emojiSize = 20.0;
+  static const _emojiMaxWidth = 60.0;
+  static const _unicodeStyle = TextStyle(fontSize: 17);
   static const _countStyle = TextStyle(
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: FontWeight.w600,
   );
 
   @override
   Widget build(BuildContext context) {
     final emojiUrl = widget.emojiUrl;
+    final colorScheme = Theme.of(context).colorScheme;
 
     // avatar に入れると正方形に潰れるので、ラベルに並べる。
     final Widget label = emojiUrl != null
@@ -193,7 +195,7 @@ class _ReactionChipState extends State<_ReactionChip>
                 maxWidth: _emojiMaxWidth,
                 errorFallback: Text(widget.fallbackLabel),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 4),
               Text('${widget.count}', style: _countStyle),
             ],
           )
@@ -214,12 +216,22 @@ class _ReactionChipState extends State<_ReactionChip>
       onLongPress: widget.onLongPress,
       child: ScaleTransition(
         scale: _pop,
+        // 枠線つきの大きなチップが並ぶと本文より目立つので、塗りだけの
+        // 小さな箱にする。自分のリアクションだけ色と枠で示す。
         child: FilterChip(
           label: label,
           selected: widget.isMine,
           showCheckmark: false,
-          visualDensity: VisualDensity.compact,
-          labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+          visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          side: widget.isMine
+              ? BorderSide(color: colorScheme.primary)
+              : BorderSide.none,
+          backgroundColor: colorScheme.surfaceContainerHigh,
+          selectedColor: colorScheme.primaryContainer,
           onSelected: (_) => _handleTap(),
         ),
       ),

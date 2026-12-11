@@ -15,16 +15,12 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "dev.tepbyte.mischie"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
     defaultConfig {
@@ -33,6 +29,8 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = "Mischie"
+        manifestPlaceholders["oauthScheme"] = "mischie"
     }
 
     signingConfigs {
@@ -47,6 +45,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 本番版と同じ端末に並べて入れられるようにする
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            manifestPlaceholders["appLabel"] = "Mischie Debug"
+            manifestPlaceholders["oauthScheme"] = "mischie-debug"
+        }
         release {
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
@@ -55,6 +60,12 @@ android {
                 signingConfigs.getByName("debug")
             }
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 

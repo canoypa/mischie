@@ -2,7 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
 
     <application
-        android:label="Mischie"
+        android:label="${appLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -43,12 +43,13 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/*"/>
             </intent-filter>
-            <!-- OAuth のリダイレクト先。docs/index.html の redirect_uri と揃える -->
+            <!-- OAuth のリダイレクト先。docs/index.html の redirect_uri と oauth_service.dart の
+                 oauthScheme と揃える。debug ビルドは本番版と取り合わないよう別スキーム -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="mischie"/>
+                <data android:scheme="${oauthScheme}"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

@@ -1,34 +1,25 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mischie/core/emoji/emoji_providers.dart';
 import 'package:mischie/core/emoji/layered_emojis.dart';
 import 'package:mischie/core/navigation/link_handler.dart';
 import 'package:mischie/core/widgets/scrollable_message.dart';
 import 'package:mischie/core/error/error_handler.dart';
-import 'package:mischie/core/widgets/custom_emoji_image.dart';
 import 'package:mischie/core/widgets/decorated_avatar.dart';
+import 'package:mischie/core/widgets/emoji_text.dart';
 import 'package:mischie/core/widgets/mfm_text.dart';
 import 'package:mischie/features/drive/presentation/drive_screen.dart';
+import 'package:mischie/features/profile/domain/profile_notifier.dart';
+import 'package:mischie/features/profile/presentation/profile_header.dart';
 import 'package:mischie/features/profile/presentation/user_profile_screen.dart';
 import 'package:mischie/features/notification/domain/notification_item.dart';
 import 'package:mischie/features/notification/domain/notification_label.dart';
 import 'package:mischie/features/notification/domain/notification_notifier.dart';
 import 'package:mischie/features/timeline/domain/user.dart';
+import 'package:mischie/features/timeline/presentation/note_card.dart';
+import 'package:mischie/features/timeline/presentation/note/reactions.dart';
 import 'package:mischie/features/timeline/presentation/note_detail_screen.dart';
 import 'package:timeago/timeago.dart' as timeago;
-
-/// `:name:` / `:name@host:` 形式のリアクションキーから絵文字名を取る。
-final _customEmojiKeyPattern = RegExp(r'^:([^:]+):$');
-
-String? _lookupGroupedEmojiUrl(Map<String, String> emojis, String key) {
-  final match = _customEmojiKeyPattern.firstMatch(key);
-  final identifier = match?.group(1) ?? key;
-  final url = emojis[identifier];
-  if (url != null) return url;
-  final atIndex = identifier.indexOf('@');
-  if (atIndex <= 0) return null;
-  return emojis[identifier.substring(0, atIndex)];
-}
 
 /// HomeScreen から scrollToTop() を呼ぶための GlobalKey。
 final notificationScreenKey = GlobalKey<NotificationScreenState>();
@@ -140,25 +131,165 @@ class _NotificationTile extends ConsumerWidget {
   final NotificationItem item;
   final Map<String, String> serverEmojis;
 
-  List<User> get _groupActors => switch (item.type) {
-    'reaction:grouped' =>
-      (item.reactions ?? const []).map((r) => r.user).toList(),
-    'renote:grouped' => item.users ?? const [],
-    _ => const [],
+  bool get _isGrouped =>
+      item.type == 'reaction:grouped' || item.type == 'renote:grouped';
+
+  /// 本文をそのまま読ませる種別。相手が書いたものなので、引用ではなく
+  /// 普通の文字で出す。
+  bool get _showsNoteBody => switch (item.type) {
+    'reply' || 'mention' || 'quote' || 'note' => true,
+    _ => false,
   };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final label = notificationLabel(item.type);
-    final isGrouped =
-        item.type == 'reaction:grouped' || item.type == 'renote:grouped';
-    final groupActors = _groupActors;
-    // まとめ通知には user が無いので、先頭（最新）の相手をアイコンに出す。
-    final leadUser = isGrouped
-        ? (groupActors.isNotEmpty ? groupActors.first : null)
-        : item.user;
-    final (badgeColor, onBadgeColor) = switch (label.role) {
+    final isGrouped = _isGrouped;
+    // 相手のいない種別でも user が付いて来ることがある。
+    final actor = isGrouped || !label.hasActor ? null : item.user;
+    final time = timeago.format(DateTime.parse(item.createdAt), locale: 'ja');
+    final noteEmojis = LayeredEmojis(
+      base: serverEmojis,
+      overlay: {...?item.note?.emojis, ...?item.note?.reactionEmojis},
+    );
+    final mutedStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
+
+    // 見出しは名前だけにして短く保つ。何が起きたかはアイコンのバッジと
+    // 2 行目で伝える。
+    final Widget title;
+    if (isGrouped) {
+      final count = item.reactions?.length ?? item.users?.length ?? 0;
+      title = Text(
+        '$count 人が${label.text}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodyMedium,
+      );
+    } else if (actor != null) {
+      title = EmojiText(
+        actor.name ?? actor.username,
+        emojis: serverEmojis,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          fontWeight: FontWeight.bold,
+        ),
+      );
+    } else {
+      title = Text(
+        label.text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodyMedium,
+      );
+    }
+
+    final note = item.note;
+    // リノート通知の note はリノートそのもので、中身は元のノートにある。
+    final target = item.type == 'renote' ? (note?.renote ?? note) : note;
+    // CW 付きのノートは、本文ではなく注意書きを出す（一覧で中身を見せない）
+    final summary = target?.cw ?? target?.text;
+
+    final details = <Widget>[
+      if (summary != null && _showsNoteBody)
+        MfmText(
+          summary,
+          emojis: noteEmojis,
+          host: target!.user.host,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium,
+        )
+      else if (summary != null)
+        _QuotedNote(
+          text: summary,
+          emojis: noteEmojis,
+          host: target!.user.host,
+          style: mutedStyle,
+        )
+      else if (label.hasActor && !isGrouped)
+        Text(label.text, style: mutedStyle),
+      if (isGrouped) _GroupedActors(item: item, emojis: noteEmojis),
+      if (item.type == 'follow' && actor != null) _FollowBack(user: actor),
+      if (item.type == 'receiveFollowRequest' && actor != null)
+        _FollowRequestActions(userId: actor.id),
+    ];
+
+    void onTap() {
+      if (note != null) {
+        openNoteDetail(context, note);
+        return;
+      }
+      switch (item.type) {
+        case 'chatRoomInvitationReceived':
+          openOnServer(ref, '/chat');
+          return;
+        case 'achievementEarned':
+          openOnServer(ref, '/my/achievements');
+          return;
+        case 'exportCompleted':
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const DriveScreen()));
+          return;
+      }
+      if (actor != null) {
+        openUserProfile(context, actor.id, initialUser: actor);
+      }
+    }
+
+    return DecoratedBox(
+      decoration: noteSeparator(context),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _LeadingIcon(
+                actor: actor,
+                label: label,
+                reaction: item.type == 'reaction' ? item.reaction : null,
+                emojis: noteEmojis,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Expanded(child: title),
+                        const SizedBox(width: 8),
+                        Text(
+                          time,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                    ...details,
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 種別の色。既製の色を直接使わず、テーマのロールから引く。
+(Color, Color) _roleColors(ColorScheme colorScheme, NotificationRole role) =>
+    switch (role) {
       NotificationRole.primary => (colorScheme.primary, colorScheme.onPrimary),
       NotificationRole.secondary => (
         colorScheme.secondary,
@@ -174,264 +305,207 @@ class _NotificationTile extends ConsumerWidget {
       ),
     };
 
-    final username = leadUser?.name ?? leadUser?.username ?? '不明';
-    final handle = leadUser?.acct;
-    final time = timeago.format(DateTime.parse(item.createdAt), locale: 'ja');
-    final noteEmojis = LayeredEmojis(
-      base: serverEmojis,
-      overlay: {...?item.note?.emojis, ...?item.note?.reactionEmojis},
-    );
-
-    return ListTile(
-      leading: SizedBox(
-        width: 48,
-        height: 48,
-        child: Stack(
-          children: [
-            // アイコンからは相手のプロフィールへ。通知そのもののタップ先
-            // （ノート）とは期待される行き先が違う。
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: leadUser == null
-                    ? null
-                    : () => openUserProfile(
-                        context,
-                        leadUser.id,
-                        initialUser: leadUser,
-                      ),
-                child: DecoratedAvatar(
-                  size: 48,
-                  avatarUrl: leadUser?.avatarUrl,
-                  isCat: leadUser?.isCat ?? false,
-                  avatarBlurhash: leadUser?.avatarBlurhash,
-                  decorations: leadUser?.avatarDecorations ?? const [],
-                ),
-              ),
-            ),
-            Positioned(
-              right: 0,
-              bottom: 0,
-              child: Container(
-                width: 20,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: badgeColor,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: colorScheme.surface, width: 1.5),
-                ),
-                child: Icon(label.icon, size: 12, color: onBadgeColor),
-              ),
-            ),
-          ],
-        ),
-      ),
-      title: isGrouped
-          ? _GroupedTitle(
-              actors: groupActors,
-              label: label,
-              serverEmojis: serverEmojis,
-            )
-          : label.hasActor
-          ? Row(
-              children: [
-                Flexible(
-                  child: MfmText(
-                    username,
-                    emojis: serverEmojis,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                if (handle != null)
-                  Text(
-                    ' $handle',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                Text(
-                  ' ${label.text}',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ],
-            )
-          : Text(label.text, style: Theme.of(context).textTheme.bodyMedium),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (isGrouped) _GroupedAvatars(item: item, emojis: noteEmojis),
-          // CW 付きのノートは、本文ではなく注意書きを出す（一覧で中身を見せない）
-          if (item.note?.cw ?? item.note?.text case final summary?)
-            MfmText(
-              summary,
-              emojis: noteEmojis,
-              host: item.note!.user.host,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          if (!isGrouped && item.reaction != null)
-            MfmText(
-              item.reaction!,
-              emojis: noteEmojis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          if (item.type == 'receiveFollowRequest' && leadUser != null)
-            _FollowRequestActions(userId: leadUser.id),
-        ],
-      ),
-      trailing: Text(time, style: Theme.of(context).textTheme.bodySmall),
-      onTap: () {
-        final note = item.note;
-        if (note != null) {
-          openNoteDetail(context, note);
-          return;
-        }
-        switch (item.type) {
-          case 'chatRoomInvitationReceived':
-            openOnServer(ref, '/chat');
-            return;
-          case 'achievementEarned':
-            openOnServer(ref, '/my/achievements');
-            return;
-          case 'exportCompleted':
-            Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const DriveScreen()));
-            return;
-        }
-        if (leadUser != null) {
-          openUserProfile(context, leadUser.id, initialUser: leadUser);
-        }
-      },
-    );
-  }
-}
-
-/// 単発行と揃えて「さん」は付けない。
-class _GroupedTitle extends StatelessWidget {
-  const _GroupedTitle({
-    required this.actors,
+/// 行の左端。相手のアイコンに、何をされたかのバッジを重ねる。
+/// リアクションは付けられた絵文字そのものをバッジにする。
+/// 相手が 1 人に決まらない通知（まとめ・システム）は種別のアイコンだけ。
+class _LeadingIcon extends StatelessWidget {
+  const _LeadingIcon({
+    required this.actor,
     required this.label,
-    required this.serverEmojis,
+    required this.reaction,
+    required this.emojis,
   });
 
-  final List<User> actors;
+  final User? actor;
   final NotificationLabel label;
-  final Map<String, String> serverEmojis;
+  final String? reaction;
+  final Map<String, String> emojis;
+
+  static const _size = 48.0;
 
   @override
   Widget build(BuildContext context) {
-    if (actors.isEmpty) {
-      return Text(label.text, style: Theme.of(context).textTheme.bodyMedium);
-    }
-    final first = actors.first;
-    final firstName = first.name ?? first.username;
-    final otherCount = actors.length - 1;
+    final colorScheme = Theme.of(context).colorScheme;
+    final (color, onColor) = _roleColors(colorScheme, label.role);
+    final actor = this.actor;
 
-    return Row(
-      children: [
-        Flexible(
-          child: MfmText(
-            firstName,
-            emojis: serverEmojis,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
+    if (actor == null) {
+      return Container(
+        width: _size,
+        height: _size,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        child: Icon(label.icon, size: 24, color: onColor),
+      );
+    }
+
+    final reaction = this.reaction;
+    return SizedBox(
+      width: _size,
+      height: _size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // アイコンからは相手のプロフィールへ。通知そのもののタップ先
+          // （ノート）とは期待される行き先が違う。
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () =>
+                  openUserProfile(context, actor.id, initialUser: actor),
+              child: DecoratedAvatar(
+                size: _size,
+                avatarUrl: actor.avatarUrl,
+                isCat: actor.isCat,
+                avatarBlurhash: actor.avatarBlurhash,
+                decorations: actor.avatarDecorations,
+              ),
+            ),
           ),
-        ),
-        Text(
-          otherCount > 0 ? ' ほか $otherCount 人${label.text}' : ' ${label.text}',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-      ],
+          if (reaction != null)
+            Positioned(
+              right: -4,
+              bottom: -4,
+              child: _ReactionBadge(
+                reaction: reaction,
+                emojis: emojis,
+                size: 24,
+              ),
+            )
+          else
+            Positioned(
+              right: -2,
+              bottom: -2,
+              child: Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: colorScheme.surface, width: 2),
+                ),
+                child: Icon(label.icon, size: 12, color: onColor),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
 
-class _GroupedAvatars extends StatelessWidget {
-  const _GroupedAvatars({required this.item, required this.emojis});
+/// アイコンの右下に重ねる絵文字。横長の絵文字はアイコンの左へはみ出させ、
+/// 右下の角はそろえる。
+class _ReactionBadge extends StatelessWidget {
+  const _ReactionBadge({
+    required this.reaction,
+    required this.emojis,
+    required this.size,
+  });
+
+  final String reaction;
+  final Map<String, String> emojis;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: size,
+        maxWidth: size * 2,
+        maxHeight: size,
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.bottomRight,
+        // 行の上下の余白ぶん縮んで小さく見えないよう、文字の絵文字も
+        // 高さいっぱいに描く。
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(height: 1),
+          child: ReactionGlyph(reaction: reaction, emojis: emojis, size: size),
+        ),
+      ),
+    );
+  }
+}
+
+/// 自分のノートを、何に対する通知かの手がかりとして控えめに出す。
+class _QuotedNote extends StatelessWidget {
+  const _QuotedNote({
+    required this.text,
+    required this.emojis,
+    required this.host,
+    required this.style,
+  });
+
+  final String text;
+  final Map<String, String> emojis;
+  final String? host;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.only(left: 8),
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+            width: 2,
+          ),
+        ),
+      ),
+      child: MfmText(
+        text,
+        emojis: emojis,
+        host: host,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      ),
+    );
+  }
+}
+
+/// まとめ通知の相手。誰が何を付けたかを 1 人ずつ読めるよう、重ねずに並べる。
+class _GroupedActors extends StatelessWidget {
+  const _GroupedActors({required this.item, required this.emojis});
 
   final NotificationItem item;
   final Map<String, String> emojis;
 
+  static const _size = 36.0;
+  static const _max = 10;
+
   @override
   Widget build(BuildContext context) {
     final reactions = item.reactions;
-    final users = item.users;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: reactions != null
-          ? _AvatarStack(
-              users: reactions.map((r) => r.user).toList(),
-              reactions: reactions.map((r) => r.reaction).toList(),
-              emojis: emojis,
-            )
-          : _AvatarStack(users: users ?? const [], emojis: emojis),
-    );
-  }
-}
-
-class _AvatarStack extends StatelessWidget {
-  const _AvatarStack({
-    required this.users,
-    required this.emojis,
-    this.reactions,
-  });
-
-  final List<User> users;
-  final Map<String, String> emojis;
-
-  /// [users] と同じ順・同じ長さ。バッジを乗せない（リノートのまとめ）
-  /// なら null。
-  final List<String>? reactions;
-
-  static const _size = 28.0;
-  static const _max = 6;
-
-  @override
-  Widget build(BuildContext context) {
+    final users = reactions?.map((r) => r.user).toList() ?? item.users ?? [];
     final shown = users.take(_max).toList();
     if (shown.isEmpty) return const SizedBox.shrink();
     final overflow = users.length - shown.length;
-    const size = _size;
-    final step = size * 2 / 3;
-    final slots = shown.length + (overflow > 0 ? 1 : 0);
-    final width = size + step * (slots - 1);
 
-    return SizedBox(
-      width: width,
-      height: size,
-      child: Stack(
-        clipBehavior: Clip.none,
+    return Padding(
+      // バッジがアイコンの下へはみ出すぶん、下も空ける。
+      padding: const EdgeInsets.only(top: 4, bottom: 4),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 12,
         children: [
-          // 先頭（最新）を手前に重ねるため、後ろから描く。
-          for (var i = shown.length - 1; i >= 0; i--)
-            Positioned(
-              left: step * i,
-              child: _StackedAvatar(
-                user: shown[i],
-                reaction: reactions?[i],
-                emojis: emojis,
-                size: size,
-              ),
+          for (var i = 0; i < shown.length; i++)
+            _GroupedActor(
+              user: shown[i],
+              reaction: reactions?[i].reaction,
+              emojis: emojis,
+              size: _size,
             ),
-          if (overflow > 0)
-            Positioned(
-              left: step * shown.length,
-              child: _OverflowCount(count: overflow, size: size),
-            ),
+          if (overflow > 0) _OverflowCount(count: overflow, size: _size),
         ],
       ),
     );
   }
 }
 
-class _StackedAvatar extends StatelessWidget {
-  const _StackedAvatar({
+class _GroupedActor extends StatelessWidget {
+  const _GroupedActor({
     required this.user,
     required this.reaction,
     required this.emojis,
@@ -445,63 +519,35 @@ class _StackedAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ringColor = Theme.of(context).colorScheme.surface;
-    final avatar = Container(
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: ringColor, width: 1.5),
-      ),
-      child: DecoratedAvatar(
-        avatarUrl: user.avatarUrl,
-        size: size,
-        isCat: user.isCat,
-        avatarBlurhash: user.avatarBlurhash,
-      ),
-    );
-
     final reaction = this.reaction;
-    Widget content = avatar;
-    if (reaction != null) {
-      const badgeSize = 16.0;
-      final url = _lookupGroupedEmojiUrl(emojis, reaction);
-      content = SizedBox(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => openUserProfile(context, user.id, initialUser: user),
+      child: SizedBox(
         width: size,
         height: size,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            avatar,
-            Positioned(
-              right: -2,
-              bottom: -2,
-              child: Container(
-                width: badgeSize,
-                height: badgeSize,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: ringColor, width: 1),
-                ),
-                child: url == null
-                    ? FittedBox(child: Text(reaction))
-                    : CustomEmojiImage(
-                        url: url,
-                        size: badgeSize - 4,
-                        errorFallback: FittedBox(child: Text(reaction)),
-                      ),
-              ),
+            DecoratedAvatar(
+              avatarUrl: user.avatarUrl,
+              size: size,
+              isCat: user.isCat,
+              avatarBlurhash: user.avatarBlurhash,
             ),
+            if (reaction != null)
+              Positioned(
+                right: -4,
+                bottom: -4,
+                child: _ReactionBadge(
+                  reaction: reaction,
+                  emojis: emojis,
+                  size: 20,
+                ),
+              ),
           ],
         ),
-      );
-    }
-
-    // 重ねているので、タップ領域を 40dp に広げると隣と被る。
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => openUserProfile(context, user.id, initialUser: user),
-      child: content,
+      ),
     );
   }
 }
@@ -522,19 +568,37 @@ class _OverflowCount extends StatelessWidget {
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHighest,
         shape: BoxShape.circle,
-        border: Border.all(color: colorScheme.surface, width: 1.5),
       ),
-      child: FittedBox(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: Text(
-            '+$count',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
+      child: Text(
+        '+$count',
+        style: Theme.of(
+          context,
+        ).textTheme.labelMedium?.copyWith(color: colorScheme.onSurfaceVariant),
       ),
+    );
+  }
+}
+
+/// フォローされた相手をその場でフォローし返せるようにする。
+/// 通知の相手には関係が載っていないので、取得できてから出す。
+/// 最初からフォローしている相手には出さない。
+class _FollowBack extends ConsumerWidget {
+  const _FollowBack({required this.user});
+
+  final User user;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final detail = ref.watch(userDetailProvider(user.id)).value;
+    final touched = ref.watch(
+      followOverridesProvider.select((m) => m.containsKey(user.id)),
+    );
+    if (detail == null || (detail.isFollowing && !touched)) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: FollowButton(detail: detail),
     );
   }
 }
