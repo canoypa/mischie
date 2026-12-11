@@ -32,26 +32,49 @@ class FakeAccountStore implements AccountStore {
 }
 
 /// 既定では文字もアイコンも箱で描かれ、見た目を確かめられない。
+///
+/// ゴールデンは CI (Ubuntu) で描いたものを正とする。日本語は Ubuntu の
+/// fonts-noto-cjk パッケージの Noto Sans CJK を、絵文字は fonts-noto-color-emoji
+/// を使う (dart_test.yaml 参照)。
 Future<void> loadGoldenFonts() async {
   timeago.setLocaleMessages('ja', timeago.JaMessages());
-  await _loadFont('Roboto', '/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc');
+  await _loadFont('Roboto', const [
+    '$_notoCjkDir/NotoSansCJK-Regular.ttc',
+    '$_notoCjkDir/NotoSansCJK-Bold.ttc',
+  ]);
+  // fonts-noto-color-emoji パッケージ。
+  await _loadFont(_emojiFamily, const [
+    '/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf',
+  ]);
   final flutterRoot = Platform.environment['FLUTTER_ROOT'];
   if (flutterRoot != null) {
-    await _loadFont(
-      'MaterialIcons',
+    await _loadFont('MaterialIcons', [
       '$flutterRoot/bin/cache/artifacts/material_fonts/'
           'MaterialIcons-Regular.otf',
-    );
+    ]);
   }
 }
 
-Future<void> _loadFont(String family, String path) async {
-  final file = File(path);
-  if (!await file.exists()) return;
-  final loader = FontLoader(family)
-    ..addFont(file.readAsBytes().then((b) => ByteData.view(b.buffer)));
+const _emojiFamily = 'Noto Color Emoji';
+const _notoCjkDir = '/usr/share/fonts/opentype/noto';
+
+Future<void> _loadFont(String family, List<String> paths) async {
+  final loader = FontLoader(family);
+  for (final path in paths) {
+    final file = File(path);
+    if (!await file.exists()) {
+      throw StateError('ゴールデン用のフォントが無い: $path');
+    }
+    loader.addFont(file.readAsBytes().then((b) => ByteData.view(b.buffer)));
+  }
   await loader.load();
 }
+
+/// 端末では OS が絵文字のフォントへ切り替えるが、テストでは指定しないと
+/// 箱になる。リアクションの見た目を確かめられるようにする。
+ThemeData _withEmojiFallback(ThemeData theme) => theme.copyWith(
+  textTheme: theme.textTheme.apply(fontFamilyFallback: const [_emojiFamily]),
+);
 
 /// アプリと同じテーマで包んで描く。
 ///
@@ -70,10 +93,12 @@ Future<void> pumpGolden(
         ...overrides.cast(),
       ],
       child: MaterialApp(
-        theme: ThemeData(
-          useMaterial3: true,
-          colorSchemeSeed: const Color(0xFFA8E800),
-          brightness: brightness,
+        theme: _withEmojiFallback(
+          ThemeData(
+            useMaterial3: true,
+            colorSchemeSeed: const Color(0xFFA8E800),
+            brightness: brightness,
+          ),
         ),
         home: child,
       ),

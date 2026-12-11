@@ -1,0 +1,107 @@
+name: Release
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::リリースは main から実行する"
+          exit 1
+
+      # v* タグはルールセットでデプロイキー以外の作成を禁じているので、そのキーで取得してタグを push する
+      - uses: actions/checkout@v4.4.0
+        with:
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+
+      # 版は日付 (日本時間) から決める。同じ日に 2 回目以降なら末尾に -2, -3 ... を付ける。
+      # versionCode は YYMMDDNN で、日付と回数が進めば必ず増える (ストアは減る更新を受け付けない)
+      - name: Decide version
+        id: version
+        run: |
+          today=$(TZ=Asia/Tokyo date +%Y.%-m.%-d)
+          ymd=$(TZ=Asia/Tokyo date +%y%m%d)
+          tags=$(git ls-remote --tags --refs origin | sed 's|.*refs/tags/||')
+          n=1
+          name=$today
+          while grep -qx "v$name" <<<"$tags"; do
+            n=$((n + 1))
+            name=$today-$n
+          done
+          if (( n > 99 )); then
+            echo "::error::同じ日のリリースは 99 回まで"
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$((10#$ymd * 100 + n))" >> "$GITHUB_OUTPUT"
+          echo "tag=v$name" >> "$GITHUB_OUTPUT"
+
+      # Flutter / JDK は mise.toml の版を使う
+      - uses: jdx/mise-action@v2.4.4
+      - run: flutter config --jdk-dir "$(mise where java)"
+      - run: flutter pub get
+
+      # CI と同じ検査を通らないコミットはリリースしない
+      - name: Check generated code is up to date
+        run: |
+          dart run build_runner build
+          git diff --exit-code
+      - run: flutter analyze lib/ test/
+      - run: flutter test --exclude-tags golden
+
+      # リリースはデバッグ鍵に落ちると更新インストールできなくなるので、鍵が無ければ止める
+      - name: Set up release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" ]]; then
+            echo "::error::署名鍵の secrets が無い"
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
+          cat > android/key.properties <<PROPS
+          storeFile=release.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          PROPS
+
+      - name: Build APK and App Bundle
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          flutter build apk --release --build-name="$VERSION_NAME" --build-number="$VERSION_CODE"
+          flutter build appbundle --release --build-name="$VERSION_NAME" --build-number="$VERSION_CODE"
+          mkdir dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/mischie-$TAG.apk"
+          cp build/app/outputs/bundle/release/app-release.aab "dist/mischie-$TAG.aab"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          gh release create "$TAG" dist/* \
+            --verify-tag \
+            --title "$TAG" \
+            --generate-notes
+
+      # Google Play へ出すときは、ここで dist/ の .aab を内部テストトラックへアップロードする

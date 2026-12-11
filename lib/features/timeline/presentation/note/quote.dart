@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mischie/core/emoji/layered_emojis.dart';
 import 'package:mischie/core/widgets/decorated_avatar.dart';
+import 'package:mischie/core/widgets/emoji_text.dart';
 import 'package:mischie/core/widgets/mfm_text.dart';
 import 'package:mischie/features/profile/presentation/user_profile_screen.dart';
 import 'package:mischie/features/timeline/domain/note.dart';
@@ -55,30 +56,18 @@ class QuotedNote extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Flexible(
-                            child: MfmText(
-                              user.name ?? user.username,
-                              emojis: emojis,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              handle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
+                      child: EmojiText(
+                        user.name ?? user.username,
+                        emojis: emojis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                        trailing: [
+                          TextSpan(
+                            text: '  $handle',
+                            style: TextStyle(
+                              fontWeight: FontWeight.normal,
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -183,7 +172,10 @@ class ChannelBadge extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final effectiveColor = color ?? Theme.of(context).colorScheme.primary;
+    final colorScheme = Theme.of(context).colorScheme;
+    // 名前は読める色で書き、チャンネルの色は小さな印にだけ使う。
+    // 黄色などの明るい色だと、文字にすると読めない。
+    final markColor = color ?? colorScheme.primary;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -191,15 +183,19 @@ class ChannelBadge extends ConsumerWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.tv, size: 14, color: effectiveColor),
-          const SizedBox(width: 4),
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: markColor, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
           Flexible(
             child: Text(
               channel.name,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: effectiveColor),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],
