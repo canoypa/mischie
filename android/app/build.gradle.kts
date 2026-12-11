@@ -29,6 +29,8 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = "Mischie"
+        manifestPlaceholders["oauthScheme"] = "mischie"
     }
 
     signingConfigs {
@@ -43,6 +45,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 本番版と同じ端末に並べて入れられるようにする
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            manifestPlaceholders["appLabel"] = "Mischie Debug"
+            manifestPlaceholders["oauthScheme"] = "mischie-debug"
+        }
         release {
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
