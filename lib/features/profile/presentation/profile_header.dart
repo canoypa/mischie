@@ -9,6 +9,7 @@ import 'package:mischie/core/widgets/decorated_avatar.dart';
 import 'package:mischie/core/error/error_handler.dart';
 import 'package:mischie/core/image/image_cache_managers.dart';
 import 'package:mischie/core/widgets/mfm_text.dart';
+import 'package:mischie/features/user_list/presentation/list_membership_sheet.dart';
 import 'package:mischie/features/profile/domain/profile_notifier.dart';
 import 'package:mischie/features/profile/domain/user_detailed.dart';
 import 'package:mischie/features/profile/presentation/profile_parts.dart';
@@ -99,6 +100,7 @@ class MinimalHeader extends StatelessWidget {
                 avatarUrl: user.avatarUrl,
                 size: _avatarSize,
                 isCat: user.isCat,
+                avatarBlurhash: user.avatarBlurhash,
                 decorations: user.avatarDecorations,
                 borderColor: colorScheme.surface,
               ),
@@ -176,6 +178,7 @@ class FullHeader extends StatelessWidget {
                 avatarUrl: detail.avatarUrl,
                 size: _avatarSize,
                 isCat: detail.isCat,
+                avatarBlurhash: detail.avatarBlurhash,
                 decorations: detail.avatarDecorations,
                 borderColor: colorScheme.surface,
               ),
@@ -446,6 +449,13 @@ class UserMenuButton extends ConsumerWidget {
             title: Text('ブラウザで開く'),
           ),
         ),
+        const PopupMenuItem(
+          value: 'list',
+          child: ListTile(
+            leading: Icon(Icons.playlist_add),
+            title: Text('リストに追加'),
+          ),
+        ),
         if (!isMe) ...[
           PopupMenuItem(
             value: 'mute',
@@ -488,6 +498,8 @@ class UserMenuButton extends ConsumerWidget {
                 ? '/@${detail.username}'
                 : '/@${detail.username}@${detail.host}',
           );
+        case 'list':
+          await showListMembershipSheet(context, detail.id);
         case 'mute':
           final muted = _isMuted(moderation);
           await actions.setMuted(detail.id, muted: !muted);

@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/widget_previews.dart';
-import 'package:mischie/core/widgets/cat_ears.dart';
 import 'package:mischie/core/widgets/collapsible_content.dart';
 import 'package:mischie/core/widgets/decorated_avatar.dart';
 
@@ -67,17 +66,7 @@ Widget catAvatars() {
 @_MischiePreview(previewName: '猫耳の形', previewSize: Size(240, 160))
 Widget catEars() {
   return const Center(
-    child: SizedBox(
-      width: 120,
-      height: 120,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(top: -40, left: 0, right: 0, child: CatEars(width: 120)),
-          CircleAvatar(radius: 60),
-        ],
-      ),
-    ),
+    child: DecoratedAvatar(avatarUrl: null, size: 120, isCat: true),
   );
 }
 
