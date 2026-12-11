@@ -21,7 +21,7 @@ jobs:
           exit 1
 
       # v* タグはルールセットでデプロイキー以外の作成を禁じているので、そのキーで取得してタグを push する
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@v7.0.1
         with:
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
@@ -48,7 +48,7 @@ jobs:
           echo "tag=v$name" >> "$GITHUB_OUTPUT"
 
       # Flutter / JDK は mise.toml の版を使う
-      - uses: jdx/mise-action@v2.4.4
+      - uses: jdx/mise-action@v5.6.0
       - run: flutter config --jdk-dir "$(mise where java)"
       - run: flutter pub get
 
