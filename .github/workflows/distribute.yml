@@ -25,9 +25,9 @@ jobs:
   firebase-app-distribution:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@v7.0.1
       # Flutter / JDK / Firebase CLI は mise.toml の版を使う
-      - uses: jdx/mise-action@v2.4.4
+      - uses: jdx/mise-action@v5.6.0
       - run: flutter config --jdk-dir "$(mise where java)"
       - run: flutter pub get
 
