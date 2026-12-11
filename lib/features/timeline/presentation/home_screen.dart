@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mischie/features/auth/data/oauth_service.dart';
 import 'package:mischie/features/compose/presentation/compose_screen.dart';
 import 'package:mischie/core/emoji/emoji_providers.dart';
 import 'package:mischie/features/notification/domain/notification_notifier.dart';
@@ -157,8 +158,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         case SharedMediaType.text:
           texts.add(item.path);
         case SharedMediaType.url:
-          // OAuth のコールバック（mischie://）も共有として届くので捨てる
-          if (Uri.tryParse(item.path)?.scheme == 'mischie') continue;
+          // OAuth のコールバックも共有として届くので捨てる
+          if (Uri.tryParse(item.path)?.scheme == oauthScheme) continue;
           texts.add(item.path);
       }
     }

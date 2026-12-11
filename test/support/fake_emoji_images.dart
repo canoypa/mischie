@@ -18,15 +18,18 @@ const fakeEmojis = {
 
 String fakeEmojiUrl(String name) => 'https://example.com/emoji/$name.png';
 
-/// fakeEmojis の画像を作り、絵文字の読み込み先を差し替える。テスト後に元へ戻す。
+/// [emojis]（既定は fakeEmojis）の画像を作り、絵文字の読み込み先を差し替える。テスト後に元へ戻す。
 ///
 /// 画像のデコードは実時間で進むので、呼び出し側は描く前に
 /// [settleEmojiImages] で読み込みを待つ。
-Future<void> useFakeEmojiImages(WidgetTester tester) async {
+Future<void> useFakeEmojiImages(
+  WidgetTester tester, [
+  Map<String, (Color, double, String)> emojis = fakeEmojis,
+]) async {
   final files = await tester.runAsync(() async {
     return {
       for (final MapEntry(key: name, value: (color, ratio, label))
-          in fakeEmojis.entries)
+          in emojis.entries)
         fakeEmojiUrl(name): await _render(color, ratio, label),
     };
   });

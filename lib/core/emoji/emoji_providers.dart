@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mischie/core/storage/prefs_store.dart';
 import 'package:mischie/core/emoji/emoji_repository.dart';
+import 'package:mischie/core/emoji/emoji_search.dart';
 import 'package:mischie/core/providers/core_providers.dart';
 import 'package:mischie/features/timeline/domain/reaction_key.dart';
 
@@ -19,6 +20,37 @@ final emojiCatalogProvider = FutureProvider<EmojiCatalog>((ref) async {
 final emojiCacheProvider = FutureProvider<Map<String, String>>(
   (ref) async => (await ref.watch(emojiCatalogProvider.future)).urls,
 );
+
+/// 自サーバーの絵文字の検索用索引。外部サーバーの絵文字 (name@host) は自分では使えないので入れない。
+final emojiSearchIndexProvider = FutureProvider<EmojiSearchIndex>((ref) async {
+  final catalog = await ref.watch(emojiCatalogProvider.future);
+  return EmojiSearchIndex([
+    for (final name in catalog.urls.keys)
+      if (!name.contains('@'))
+        SearchableEmoji(name: name, aliases: catalog.aliases[name] ?? const []),
+  ]);
+});
+
+/// 最近使ったカスタム絵文字の名前（新しい順）。検索で同じ一致度なら前に出す。
+final recentCustomEmojiNamesProvider = Provider<List<String>>((ref) {
+  final history = ref.watch(reactionHistoryProvider).value ?? const [];
+  return [
+    for (final reaction in history)
+      if (_customName(reaction) case final String name) name,
+  ];
+});
+
+String? _customName(String reaction) {
+  if (!reaction.startsWith(':') || !reaction.endsWith(':')) return null;
+  if (reaction.length < 3) return null;
+  final identifier = reaction.substring(1, reaction.length - 1);
+  final at = identifier.indexOf('@');
+  if (at < 0) return identifier;
+  final host = identifier.substring(at + 1);
+  // 他サーバーの絵文字は自分では使えない
+  if (host.isNotEmpty && host != '.') return null;
+  return identifier.substring(0, at);
+}
 
 final prefsStoreProvider = Provider<PrefsStore>((ref) => const PrefsStore());
 
