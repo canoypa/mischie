@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+@Tags(['golden'])
+library;
+
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../support/golden_support.dart';
 import 'package:mischie/features/notification/domain/notification_item.dart';
@@ -47,6 +50,19 @@ Note _note(String text) => Note(
   text: text,
 );
 
+// リノート通知の note はリノートそのもので、本文は元のノートにある。
+Note _renote() => Note(
+  id: 'rn1',
+  createdAt: DateTime.now().toIso8601String(),
+  user: _user,
+  renote: _note('リノートされたノート'),
+);
+
+// フォローし返すボタンは、相手の関係を取れてから出る。
+final _followerDetail = userDetailProvider('u1').overrideWith(
+  (ref) async => const UserDetailed(id: 'u1', username: 'frank', name: 'Frank'),
+);
+
 // 8 人にして、上限を超えた分の "+N" 表示も見る。
 NotificationItem _groupedReaction() => NotificationItem(
   id: 'g-reaction',
@@ -83,18 +99,20 @@ void main() {
   testWidgets('通知の種別表示', (tester) async {
     // 既定の高さでは末尾のまとめ通知が描かれない。
     addTearDown(tester.view.reset);
-    tester.view.physicalSize = const Size(800, 900);
+    tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
     await pumpGolden(
       tester,
       Scaffold(body: NotificationScreen()),
       overrides: [
+        _followerDetail,
         notificationNotifierProvider.overrideWith(
           () => _StubNotifications([
             _item('reaction', reaction: '👍', note: _note('リアクションされたノート')),
             _item('reply', note: _note('返信の本文')),
-            _item('renote', note: _note('リノートされたノート')),
+            _item('renote', note: _renote()),
             _item('mention', note: _note('@frank めんしょん')),
+            _item('quote', note: _note('引用した側の本文')),
             _item('follow'),
             // 相手のいない通知でも文が壊れないこと
             _item('pollEnded'),
@@ -116,18 +134,19 @@ void main() {
   // 種別バッジのコントラストをダークで見る。
   testWidgets('通知の種別表示 / ダーク', (tester) async {
     addTearDown(tester.view.reset);
-    tester.view.physicalSize = const Size(800, 900);
+    tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
     await pumpGolden(
       tester,
       Scaffold(body: NotificationScreen()),
       brightness: Brightness.dark,
       overrides: [
+        _followerDetail,
         notificationNotifierProvider.overrideWith(
           () => _StubNotifications([
             _item('reaction', reaction: '👍', note: _note('リアクションされたノート')),
             _item('reply', note: _note('返信の本文')),
-            _item('renote', note: _note('リノートされたノート')),
+            _item('renote', note: _renote()),
             _item('follow'),
             // 相手のいない通知でも文が壊れないこと
             _item('pollEnded'),
@@ -151,31 +170,7 @@ void main() {
       tester,
       const Scaffold(body: UserProfileView(userId: 'u1')),
       overrides: [
-        userDetailProvider('u1').overrideWith(
-          (ref) async => UserDetailed(
-            id: 'u1',
-            username: 'frank',
-            name: 'Frank',
-            description: 'よろしくお願いします。',
-            isCat: true,
-            followersCount: 128,
-            followingCount: 64,
-            notesCount: 1024,
-            location: 'どこか',
-            pinnedNotes: [
-              Note(
-                id: 'pinned1',
-                // 固定日時にすると相対時刻の表示が日ごとに変わり、
-                // 見た目が同じでもゴールデンが落ちる
-                createdAt: DateTime.now()
-                    .subtract(const Duration(hours: 4))
-                    .toIso8601String(),
-                user: _user,
-                text: 'ここに固定した投稿が出ます。',
-              ),
-            ],
-          ),
-        ),
+        userDetailProvider('u1').overrideWith((ref) async => _profile()),
       ],
     );
     await tester.pump();
@@ -185,4 +180,70 @@ void main() {
       matchesGoldenFile('profile_header.png'),
     );
   });
+
+  testWidgets('プロフィール / スクロールしても切り替えが上端に残る', (tester) async {
+    await pumpGolden(
+      tester,
+      const Scaffold(body: UserProfileView(userId: 'u1')),
+      overrides: [
+        userDetailProvider(
+          'u1',
+        ).overrideWith((ref) async => _profile(pinnedCount: 4)),
+      ],
+    );
+    await tester.pump();
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+
+    await expectLater(
+      find.byType(UserProfileView),
+      matchesGoldenFile('profile_filter_pinned.png'),
+    );
+  });
+
+  testWidgets('プロフィール / 返信を含むではピン留めを出さない', (tester) async {
+    await pumpGolden(
+      tester,
+      const Scaffold(body: UserProfileView(userId: 'u1')),
+      overrides: [
+        userDetailProvider(
+          'u1',
+        ).overrideWith((ref) async => _profile(pinnedCount: 4)),
+      ],
+    );
+    await tester.pump();
+    await tester.tap(find.text('返信を含む'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ピン留め'), findsNothing);
+    await expectLater(
+      find.byType(UserProfileView),
+      matchesGoldenFile('profile_filter_replies.png'),
+    );
+  });
 }
+
+UserDetailed _profile({int pinnedCount = 1}) => UserDetailed(
+  id: 'u1',
+  username: 'frank',
+  name: 'Frank',
+  description: 'よろしくお願いします。',
+  isCat: true,
+  followersCount: 128,
+  followingCount: 64,
+  notesCount: 1024,
+  location: 'どこか',
+  pinnedNotes: [
+    for (var i = 0; i < pinnedCount; i++)
+      Note(
+        id: 'pinned$i',
+        // 固定日時にすると相対時刻の表示が日ごとに変わり、
+        // 見た目が同じでもゴールデンが落ちる
+        createdAt: DateTime.now()
+            .subtract(Duration(hours: 4 + i))
+            .toIso8601String(),
+        user: _user,
+        text: i == 0 ? 'ここに固定した投稿が出ます。' : '固定した投稿 ${i + 1} つ目',
+      ),
+  ],
+);

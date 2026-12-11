@@ -1,8 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mischie/core/image/image_cache_managers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mischie/core/emoji/emoji_providers.dart';
+import 'package:mischie/core/emoji/emoji_search.dart';
 import 'package:mischie/core/widgets/custom_emoji_image.dart';
 import 'package:mischie/features/timeline/domain/reaction_key.dart';
 import 'package:mischie/features/timeline/presentation/note/reactions.dart';
@@ -50,8 +51,7 @@ class _ReactionPickerState extends ConsumerState<_ReactionPicker> {
   void initState() {
     super.initState();
     _searchController.addListener(
-      () =>
-          setState(() => _query = _searchController.text.trim().toLowerCase()),
+      () => setState(() => _query = _searchController.text.trim()),
     );
   }
 
@@ -98,13 +98,43 @@ class _ReactionPickerState extends ConsumerState<_ReactionPicker> {
       child: Tooltip(
         message: ':$name:',
         child: Padding(
-          padding: const EdgeInsets.all(6),
+          padding: const EdgeInsets.all(4),
           child: CachedNetworkImage(
             imageUrl: emojis[name]!,
             cacheManager: EmojiCacheManager.instance,
             fit: BoxFit.contain,
             placeholder: (_, _) => const SizedBox(height: 32, width: 32),
             errorWidget: (_, _, _) => const Icon(Icons.broken_image, size: 20),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static const _maxSearchResults = 100;
+  static const _searchTileHeight = 52.0;
+
+  Widget _searchTile(
+    BuildContext context,
+    String name,
+    Map<String, String> emojis,
+  ) {
+    const padding = 6.0;
+    return InkWell(
+      onTap: () => Navigator.of(context).pop(normalizeReactionKey(':$name:')),
+      borderRadius: BorderRadius.circular(8),
+      child: Tooltip(
+        message: ':$name:',
+        child: Padding(
+          padding: const EdgeInsets.all(padding),
+          child: CustomEmojiImage(
+            url: emojis[name]!,
+            size: _searchTileHeight - padding * 2,
+            maxWidth: 160,
+            errorFallback: const SizedBox.square(
+              dimension: _searchTileHeight - padding * 2,
+              child: Icon(Icons.broken_image, size: 20),
+            ),
           ),
         ),
       ),
@@ -129,8 +159,13 @@ class _ReactionPickerState extends ConsumerState<_ReactionPicker> {
     final categories =
         ref.watch(emojiCatalogProvider).value?.categories ?? const {};
     final filtered = _query.isEmpty
-        ? local
-        : local.where((k) => k.toLowerCase().contains(_query)).toList();
+        ? const <String>[]
+        : (ref.watch(emojiSearchIndexProvider).value ?? EmojiSearchIndex.empty)
+              .search(
+                _query,
+                recent: ref.watch(recentCustomEmojiNamesProvider),
+                limit: _maxSearchResults,
+              );
     // キーボードの絵文字をそのまま打ち込んだら、それでリアクションできる
     final raw = _searchController.text.trim();
     final unicodeCandidate =
@@ -222,32 +257,39 @@ class _ReactionPickerState extends ConsumerState<_ReactionPicker> {
                     )
                   : filtered.isEmpty && unicodeCandidate == null
                   ? const Center(child: Text('絵文字が見つかりません'))
-                  : GridView.builder(
+                  // 検索結果は目当てを見分けたいので、横長の絵文字も潰さず
+                  // 縦横比のまま並べる。全件を一度に組むので件数は絞る。
+                  : SingleChildScrollView(
                       controller: scrollController,
                       padding: const EdgeInsets.all(12),
-                      gridDelegate: _gridDelegate,
-                      itemCount:
-                          filtered.length + (unicodeCandidate == null ? 0 : 1),
-                      itemBuilder: (context, index) {
-                        if (unicodeCandidate != null) {
-                          if (index == 0) {
-                            return InkWell(
-                              onTap: () => Navigator.of(
-                                context,
-                              ).pop(normalizeReactionKey(unicodeCandidate)),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Center(
-                                child: Text(
-                                  unicodeCandidate,
-                                  style: const TextStyle(fontSize: 28),
+                      // 幅いっぱいに取らないと中央寄せになる
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            if (unicodeCandidate != null)
+                              InkWell(
+                                onTap: () => Navigator.of(
+                                  context,
+                                ).pop(normalizeReactionKey(unicodeCandidate)),
+                                borderRadius: BorderRadius.circular(8),
+                                child: SizedBox.square(
+                                  dimension: _searchTileHeight,
+                                  child: Center(
+                                    child: Text(
+                                      unicodeCandidate,
+                                      style: const TextStyle(fontSize: 28),
+                                    ),
+                                  ),
                                 ),
                               ),
-                            );
-                          }
-                          index--;
-                        }
-                        return _emojiTile(context, filtered[index], emojis);
-                      },
+                            for (final name in filtered)
+                              _searchTile(context, name, emojis),
+                          ],
+                        ),
+                      ),
                     ),
             ),
           ],

@@ -1,7 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mischie/features/auth/data/oauth_service.dart';
 import 'package:mischie/features/compose/presentation/compose_screen.dart';
 import 'package:mischie/core/emoji/emoji_providers.dart';
 import 'package:mischie/features/notification/domain/notification_notifier.dart';
@@ -9,11 +10,10 @@ import 'package:mischie/features/notification/presentation/notification_screen.d
 import 'package:mischie/features/profile/presentation/profile_screen.dart';
 import 'package:mischie/features/search/presentation/search_screen.dart';
 import 'package:mischie/features/settings/presentation/settings_screen.dart';
-import 'package:mischie/features/timeline/domain/timeline_kind.dart';
 import 'package:mischie/features/timeline/domain/timeline_notifier.dart';
 import 'package:mischie/features/timeline/domain/timeline_source.dart';
-import 'package:mischie/features/timeline/domain/user_list.dart';
 import 'package:mischie/features/timeline/presentation/timeline_screen.dart';
+import 'package:mischie/features/user_list/presentation/user_lists_screen.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -29,9 +29,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   StreamSubscription<List<SharedMediaFile>>? _shareSubscription;
   late TabController _tabController;
 
-  List<TimelineSource> _sources = [
-    for (final kind in TimelineKind.values) TimelineSource.builtin(kind),
-  ];
+  late List<TimelineSource> _sources;
 
   /// 復元待ちのキー。済んだら null。
   String? _savedSourceKey;
@@ -41,17 +39,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   // ホームは下のタブが種類を示すので、タイトルはアプリ名にする
   static const _titles = ['Mischie', '検索', '通知', 'プロフィール'];
 
-  final _screens = [
-    TimelineScreen(),
+  final _otherScreens = [
     const SearchScreen(),
     NotificationScreen(),
     const ProfileScreen(),
   ];
 
+  /// 上に戻す操作をそのタブの画面へ届けるためのキー。
+  final Map<TimelineSource, GlobalKey<TimelineScreenState>> _timelineKeys = {};
+
+  GlobalKey<TimelineScreenState> _timelineKey(TimelineSource source) =>
+      _timelineKeys.putIfAbsent(source, GlobalKey.new);
+
+  TimelineScreenState? get _currentTimeline =>
+      _timelineKey(_sources[_timelineTabIndex]).currentState;
+
   @override
   void initState() {
     super.initState();
+    _sources = ref.read(timelineTabsProvider);
     _tabController = _createTabController();
+    ref.listenManual(timelineTabsProvider, (_, next) => _rebuildTabs(next));
     _restoreSelection();
     // 共有はログイン後にしか受け取れないので、ここで購読する。
     _shareSubscription = ReceiveSharingIntent.instance.getMediaStream().listen(
@@ -78,7 +86,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
     _savedSourceKey = null;
     if (index == _timelineTabIndex) return;
-    _timelineTabIndex = index;
+    setState(() => _timelineTabIndex = index);
     _tabController.index = index;
     ref.read(selectedTimelineProvider.notifier).source = _sources[index];
   }
@@ -89,12 +97,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     vsync: this,
   )..addListener(_onTimelineTabChanged);
 
-  void _rebuildTabs(List<UserList> lists) {
-    final sources = <TimelineSource>[
-      for (final kind in TimelineKind.values) TimelineSource.builtin(kind),
-      for (final list in lists)
-        TimelineSource.list(id: list.id, name: list.name),
-    ];
+  void _rebuildTabs(List<TimelineSource> sources) {
     final unchanged =
         sources.length == _sources.length &&
         Iterable.generate(sources.length).every(
@@ -118,6 +121,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       _tabController = _createTabController(initialIndex: index);
     });
     previous.dispose();
+    _timelineKeys.removeWhere((source, _) => !sources.contains(source));
     _restoreSelection();
   }
 
@@ -134,11 +138,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // indexIsChanging を待つとタブの切り替えアニメーション分だけ
     // 表示が遅れるので、index が動いた時点で切り替える
     if (_tabController.index == _timelineTabIndex) return;
-    _timelineTabIndex = _tabController.index;
+    setState(() => _timelineTabIndex = _tabController.index);
     final source = _sources[_timelineTabIndex];
     ref.read(selectedTimelineProvider.notifier).source = source;
     ref.read(prefsStoreProvider).write(_sourcePrefKey, source.storageKey);
-    timelineScreenKey.currentState?.jumpToTop();
   }
 
   void _openComposeWithShared(List<SharedMediaFile> media) {
@@ -155,8 +158,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         case SharedMediaType.text:
           texts.add(item.path);
         case SharedMediaType.url:
-          // OAuth のコールバック（mischie://）も共有として届くので捨てる
-          if (Uri.tryParse(item.path)?.scheme == 'mischie') continue;
+          // OAuth のコールバックも共有として届くので捨てる
+          if (Uri.tryParse(item.path)?.scheme == oauthScheme) continue;
           texts.add(item.path);
       }
     }
@@ -176,7 +179,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     if (i == _currentIndex) {
       switch (i) {
         case 0:
-          timelineScreenKey.currentState?.scrollToTop();
+          _currentTimeline?.scrollToTop();
         case 2:
           notificationScreenKey.currentState?.scrollToTop();
       }
@@ -191,15 +194,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(userListsProvider, (_, next) {
-      final lists = next.value;
-      if (lists != null) _rebuildTabs(lists);
-    });
     // アカウントを切り替えるとホームに戻されるので、タブもそれに合わせる
     ref.listen(selectedTimelineProvider, (_, next) {
       final index = _sources.indexOf(next);
       if (index < 0 || index == _tabController.index) return;
-      _timelineTabIndex = index;
+      setState(() => _timelineTabIndex = index);
       _tabController.index = index;
     });
 
@@ -212,6 +211,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         appBar: AppBar(
           title: Text(_titles[_currentIndex]),
           actions: [
+            if (_currentIndex == 0)
+              IconButton(
+                icon: const Icon(Icons.list_alt_outlined),
+                tooltip: 'リスト',
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const UserListsScreen()),
+                ),
+              ),
             if (_currentIndex == 3)
               IconButton(
                 icon: const Icon(Icons.settings_outlined),
@@ -232,13 +239,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   onTap: (index) {
                     if (!_tabController.indexIsChanging &&
                         index == _timelineTabIndex) {
-                      timelineScreenKey.currentState?.scrollToTop();
+                      _currentTimeline?.scrollToTop();
                     }
                   },
                 )
               : null,
         ),
-        body: IndexedStack(index: _currentIndex, children: _screens),
+        body: IndexedStack(
+          index: _currentIndex,
+          children: [
+            TabBarView(
+              controller: _tabController,
+              children: [
+                for (final (i, source) in _sources.indexed)
+                  // 新着の受信は選択中のタブだけで行い、隣は読み込み済みの分を見せる
+                  i == _timelineTabIndex
+                      ? TimelineScreen(
+                          key: _timelineKey(source),
+                          source: source,
+                        )
+                      : TimelinePreview(source: source),
+              ],
+            ),
+            ..._otherScreens,
+          ],
+        ),
         floatingActionButton: FloatingActionButton(
           tooltip: 'ノートを書く',
           onPressed: () => Navigator.of(

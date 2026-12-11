@@ -10,7 +10,10 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 const _clientId = 'https://mischie.tepbyte.dev/';
-const _redirectUri = 'mischie://oauth/callback';
+/// OAuth のコールバックを受けるスキーム。debug ビルドは本番版と並べて入れた
+/// ときに取り合わないよう別にする。AndroidManifest の oauthScheme と揃える。
+const oauthScheme = kDebugMode ? 'mischie-debug' : 'mischie';
+const _redirectUri = '$oauthScheme://oauth/callback';
 
 /// 足りないと該当操作が 403 になる。トークンは発行時のスコープで固定されるため、
 /// 増やしたら再ログインが要る。
@@ -113,7 +116,7 @@ class OAuthService {
     return (host: host, accessToken: accessToken);
   }
 
-  /// OAuth は外部ブラウザで行い、`mischie://oauth/callback` のディープリンクで戻る。
+  /// OAuth は外部ブラウザで行い、`<oauthScheme>://oauth/callback` のディープリンクで戻る。
   /// スキームは AndroidManifest で受ける。
   Future<String> _authenticateWithSystemBrowser({
     required Uri authEndpoint,
@@ -123,7 +126,7 @@ class OAuthService {
     final appLinks = AppLinks();
     final completer = _pending = Completer<String>();
     final subscription = appLinks.uriLinkStream.listen((uri) {
-      if (uri.scheme == 'mischie' && uri.queryParameters['state'] == state) {
+      if (uri.scheme == oauthScheme && uri.queryParameters['state'] == state) {
         if (!completer.isCompleted) {
           completer.complete(uri.toString());
         }

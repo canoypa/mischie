@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/widget_previews.dart';
-import 'package:mischie/core/widgets/cat_ears.dart';
 import 'package:mischie/core/widgets/collapsible_content.dart';
 import 'package:mischie/core/widgets/decorated_avatar.dart';
 
@@ -8,13 +7,27 @@ import 'package:mischie/core/widgets/decorated_avatar.dart';
 /// ゴールデンで確かめる。
 
 /// 配色は MischieApp のテーマと揃えておく。
+final class _MischiePreviewTheme extends PreviewThemeData {
+  const _MischiePreviewTheme();
+
+  static const _seed = Color(0xFFA8E800);
+
+  @override
+  Widget apply(BuildContext context, Widget child) => Theme(
+    data: ThemeData(
+      useMaterial3: true,
+      colorSchemeSeed: _seed,
+      brightness: MediaQuery.platformBrightnessOf(context),
+    ),
+    child: child,
+  );
+}
+
 final class _MischiePreview extends MultiPreview {
   const _MischiePreview({required this.previewName, this.previewSize});
 
   final String previewName;
   final Size? previewSize;
-
-  static const _seed = Color(0xFFA8E800);
 
   @override
   List<Preview> get previews => [
@@ -32,14 +45,7 @@ final class _MischiePreview extends MultiPreview {
     ),
   ];
 
-  static PreviewThemeData _theme() => PreviewThemeData(
-    materialLight: ThemeData(useMaterial3: true, colorSchemeSeed: _seed),
-    materialDark: ThemeData(
-      useMaterial3: true,
-      colorSchemeSeed: _seed,
-      brightness: Brightness.dark,
-    ),
-  );
+  static PreviewThemeData _theme() => const _MischiePreviewTheme();
 }
 
 @_MischiePreview(previewName: '猫耳アイコン', previewSize: Size(240, 160))
@@ -60,17 +66,7 @@ Widget catAvatars() {
 @_MischiePreview(previewName: '猫耳の形', previewSize: Size(240, 160))
 Widget catEars() {
   return const Center(
-    child: SizedBox(
-      width: 120,
-      height: 120,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(top: -40, left: 0, right: 0, child: CatEars(width: 120)),
-          CircleAvatar(radius: 60),
-        ],
-      ),
-    ),
+    child: DecoratedAvatar(avatarUrl: null, size: 120, isCat: true),
   );
 }
 

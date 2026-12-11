@@ -1,5 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_blurhash/flutter_blurhash.dart';
 import 'package:mischie/core/error/error_handler.dart';
@@ -164,29 +164,31 @@ class _MediaTileState extends State<_MediaTile> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Semantics(
-            image: true,
-            label: alt ?? file.name ?? '画像',
-            child: CachedNetworkImage(
-              imageUrl: file.thumbnailUrl ?? file.url,
-              cacheManager: MediaCacheManager.instance,
-              fit: BoxFit.cover,
-              // 画面幅より大きく出ないので、その幅でデコードしてメモリを抑える。
-              memCacheWidth:
-                  (MediaQuery.sizeOf(context).width *
-                          MediaQuery.devicePixelRatioOf(context))
-                      .round(),
-              placeholder: (context, url) => file.blurhash != null
-                  ? BlurHash(hash: file.blurhash!)
-                  : Container(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
-                    ),
-              errorWidget: (context, url, error) =>
-                  const Center(child: Icon(Icons.broken_image)),
+          // 隠している間は読み込まない。上をぼかしで覆うので見えず、通信だけかかる。
+          if (!showOverlay)
+            Semantics(
+              image: true,
+              label: alt ?? file.name ?? '画像',
+              child: CachedNetworkImage(
+                imageUrl: file.thumbnailUrl ?? file.url,
+                cacheManager: MediaCacheManager.instance,
+                fit: BoxFit.cover,
+                // 画面幅より大きく出ないので、その幅でデコードしてメモリを抑える。
+                memCacheWidth:
+                    (MediaQuery.sizeOf(context).width *
+                            MediaQuery.devicePixelRatioOf(context))
+                        .round(),
+                placeholder: (context, url) => file.blurhash != null
+                    ? BlurHash(hash: file.blurhash!)
+                    : Container(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
+                      ),
+                errorWidget: (context, url, error) =>
+                    const Center(child: Icon(Icons.broken_image)),
+              ),
             ),
-          ),
           if (alt != null && alt.isNotEmpty && !showOverlay)
             Positioned(left: 6, bottom: 6, child: _AltBadge(text: alt)),
           if (showOverlay)
@@ -456,30 +458,50 @@ class _SensitiveCover extends StatelessWidget {
               BlurHash(hash: blurhash!)
             else
               const ColoredBox(color: Colors.black87),
+            // ぼかしだけだと白っぽい画像では暗くならないので、全体を少し落とす。
+            const ColoredBox(color: Color(0x33000000)),
             Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    color: Colors.white,
-                    size: compact ? 28 : 36,
-                  ),
-                  SizedBox(height: compact ? 4 : 8),
-                  Text(
-                    'センシティブな内容',
-                    style:
-                        (compact ? textTheme.labelLarge : textTheme.titleSmall)
-                            ?.copyWith(color: Colors.white),
-                  ),
-                  SizedBox(height: compact ? 2 : 4),
-                  Text(
-                    'タップで表示',
-                    style:
-                        (compact ? textTheme.labelSmall : textTheme.bodySmall)
-                            ?.copyWith(color: Colors.white70),
-                  ),
-                ],
+              // 文字は暗い下地に載せる。画像が何色でも読めるように。
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 14 : 20,
+                  vertical: compact ? 8 : 12,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withAlpha(166),
+                  borderRadius: BorderRadius.circular(compact ? 12 : 16),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.visibility_off_outlined,
+                      color: Colors.white,
+                      size: compact ? 22 : 32,
+                    ),
+                    SizedBox(height: compact ? 4 : 8),
+                    Text(
+                      'センシティブな内容',
+                      style:
+                          (compact
+                                  ? textTheme.labelLarge
+                                  : textTheme.titleSmall)
+                              ?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                    ),
+                    SizedBox(height: compact ? 2 : 4),
+                    Text(
+                      'タップで表示',
+                      style:
+                          (compact
+                                  ? textTheme.labelMedium
+                                  : textTheme.bodySmall)
+                              ?.copyWith(color: Colors.white),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
