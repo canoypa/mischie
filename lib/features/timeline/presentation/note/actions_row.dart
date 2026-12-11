@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mischie/core/error/error_handler.dart';
@@ -39,42 +40,55 @@ class NoteActionsRow extends ConsumerWidget {
         ? renoteItem
         : null;
 
-    return Row(
-      spacing: 4,
-      children: [
-        _ActionButton(
-          icon: Icons.reply,
-          count: note.repliesCount,
-          tooltip: '返信',
-          onPressed: () => _openReply(context),
+    // 押した時の表示をアイコンを中心にした丸で出すため、ボタンは左右に
+    // _inkInset ずつ余白を持つ。両端のアイコンを本文の左端と時刻の右端に
+    // そろえるため、行をその分だけ左右へはみ出させる。
+    return LayoutBuilder(
+      builder: (context, constraints) => OverflowBox(
+        fit: OverflowBoxFit.deferToChild,
+        minWidth: constraints.maxWidth + _inkInset * 2,
+        maxWidth: constraints.maxWidth + _inkInset * 2,
+        child: Row(
+          spacing: 4,
+          children: [
+            _ActionButton(
+              icon: Icons.reply,
+              // 2 番目以降のボタンの位置を以前と変えないよう、はみ出す分だけ広く取る。
+              minWidth: 50 + _inkInset,
+              count: note.repliesCount,
+              tooltip: '返信',
+              onPressed: () => _openReply(context),
+            ),
+            _ActionButton(
+              icon: Icons.repeat,
+              count: note.renoteCount,
+              tooltip: 'リノート',
+              onLongPress: note.renoteCount > 0
+                  ? () => openRenoters(context, note.id)
+                  : null,
+              color: canRenote ? null : colorScheme.outlineVariant,
+              onPressed: canRenote
+                  ? () => _showRenoteMenu(context, ref, myRenote: myRenote)
+                  : null,
+            ),
+            _ActionButton(
+              icon: note.myReaction != null
+                  ? Icons.emoji_emotions
+                  : Icons.add_reaction_outlined,
+              tooltip: 'リアクション',
+              color: note.myReaction != null ? colorScheme.primary : null,
+              onPressed: onReact,
+            ),
+            const Spacer(),
+            _ActionButton(
+              icon: Icons.more_horiz,
+              tooltip: 'その他',
+              minWidth: 0,
+              onPressed: () => _showMoreMenu(context, ref, isMine: isMine),
+            ),
+          ],
         ),
-        _ActionButton(
-          icon: Icons.repeat,
-          count: note.renoteCount,
-          tooltip: 'リノート',
-          onLongPress: note.renoteCount > 0
-              ? () => openRenoters(context, note.id)
-              : null,
-          color: canRenote ? null : colorScheme.outlineVariant,
-          onPressed: canRenote
-              ? () => _showRenoteMenu(context, ref, myRenote: myRenote)
-              : null,
-        ),
-        _ActionButton(
-          icon: note.myReaction != null
-              ? Icons.emoji_emotions
-              : Icons.add_reaction_outlined,
-          tooltip: 'リアクション',
-          color: note.myReaction != null ? colorScheme.primary : null,
-          onPressed: onReact,
-        ),
-        const Spacer(),
-        _ActionButton(
-          icon: Icons.more_horiz,
-          tooltip: 'その他',
-          onPressed: () => _showMoreMenu(context, ref, isMine: isMine),
-        ),
-      ],
+      ),
     );
   }
 
@@ -515,6 +529,9 @@ class _ReportDialogState extends State<_ReportDialog> {
   }
 }
 
+/// 押した時の表示を出す範囲を、アイコンの外側にどれだけ取るか。
+const double _inkInset = 14;
+
 class _ActionButton extends StatelessWidget {
   const _ActionButton({
     required this.icon,
@@ -523,8 +540,12 @@ class _ActionButton extends StatelessWidget {
     this.count,
     this.color,
     this.onLongPress,
+    this.minWidth = 64,
   });
 
+  /// 数の有無で幅が変わると、ノートごとにボタンの位置がずれて見えるので、
+  /// 数が入る分の幅をあらかじめ取っておく。押した時の表示はこの幅に広げない。
+  final double minWidth;
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
@@ -537,35 +558,67 @@ class _ActionButton extends StatelessWidget {
     final effectiveColor =
         color ?? Theme.of(context).colorScheme.onSurfaceVariant;
 
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onPressed,
-        onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(24),
-        // 隣り合うボタンの押し間違いを防ぐため、48 未満にしない。
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 20, color: effectiveColor),
-                if (count != null && count! > 0) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    '$count',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: effectiveColor),
-                  ),
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: minWidth),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Tooltip(
+          message: tooltip,
+          child: InkWell(
+            onTap: onPressed,
+            onLongPress: onLongPress,
+            // 押せる範囲は 48 四方を保ちつつ、表示はアイコンに沿った 40 の丸
+            // （数があれば横長の丸）にする。
+            customBorder: const _InsetStadiumBorder(inset: 4),
+            child: Padding(
+              padding: const EdgeInsets.all(_inkInset),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 20, color: effectiveColor),
+                  if (count != null && count! > 0) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      '$count',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: effectiveColor),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// 外周から [inset] だけ内側に描く角丸の形。
+class _InsetStadiumBorder extends ShapeBorder {
+  const _InsetStadiumBorder({required this.inset});
+
+  final double inset;
+
+  static const _stadium = StadiumBorder();
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.all(inset);
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      getOuterPath(rect, textDirection: textDirection);
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      _stadium.getOuterPath(rect.deflate(inset), textDirection: textDirection);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
+
+  @override
+  ShapeBorder scale(double t) => _InsetStadiumBorder(inset: inset * t);
 }

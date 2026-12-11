@@ -12,7 +12,6 @@ import 'package:mischie/features/timeline/domain/timeline_kind.dart';
 import 'package:mischie/features/timeline/domain/timeline_notifier.dart';
 import 'package:mischie/features/timeline/domain/timeline_source.dart';
 import 'package:mischie/features/timeline/domain/user.dart';
-import 'package:mischie/features/timeline/domain/user_list.dart';
 
 import '../../../support/account_switch.dart';
 
@@ -32,9 +31,6 @@ class _FakeTimelineRepository implements TimelineRepository {
     String? untilId,
     String? sinceId,
   }) async => sinceId != null ? const [] : notes;
-
-  @override
-  Future<List<UserList>> fetchLists() async => const [];
 }
 
 ProviderContainer _container({TimelineRepository? repo}) {

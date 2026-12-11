@@ -13,6 +13,7 @@ sealed class UserDetailed with _$UserDetailed {
     String? name,
     String? host,
     String? avatarUrl,
+    String? avatarBlurhash,
     String? bannerUrl,
     String? bannerBlurhash,
     String? description,

@@ -1,4 +1,6 @@
 tags:
-  # ゴールデン画像は macOS で描いたもの (ヒラギノを読み込む) なので、
-  # Linux の CI では `--exclude-tags golden` で外す
+  # ゴールデン画像は CI (Ubuntu) で描いたものを正とする。
+  # 他の OS では文字の描かれ方が違って一致しないので、Linux でだけ実行する。
+  # 画像の更新は PR の CI が自動でコミットする (.github/workflows/ci.yml)
   golden:
+    test_on: linux

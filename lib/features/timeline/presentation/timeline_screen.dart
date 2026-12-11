@@ -4,12 +4,14 @@ import 'package:mischie/core/emoji/emoji_providers.dart';
 import 'package:mischie/core/error/error_handler.dart';
 import 'package:mischie/core/widgets/scrollable_message.dart';
 import 'package:mischie/features/timeline/domain/timeline_notifier.dart';
+import 'package:mischie/features/timeline/domain/timeline_source.dart';
 import 'package:mischie/features/timeline/presentation/note_card.dart';
 
-final timelineScreenKey = GlobalKey<TimelineScreenState>();
-
+/// 選択中のタブのタイムライン。新着の受信や続きの読み込みはこのタブだけで行う。
 class TimelineScreen extends ConsumerStatefulWidget {
-  TimelineScreen() : super(key: timelineScreenKey);
+  const TimelineScreen({super.key, required this.source});
+
+  final TimelineSource source;
 
   @override
   ConsumerState<TimelineScreen> createState() => TimelineScreenState();
@@ -18,11 +20,6 @@ class TimelineScreen extends ConsumerStatefulWidget {
 class TimelineScreenState extends ConsumerState<TimelineScreen> {
   final _scrollController = ScrollController();
   final _loadingMore = ValueNotifier<bool>(false);
-
-  @override
-  void initState() {
-    super.initState();
-  }
 
   @override
   void didChangeDependencies() {
@@ -103,7 +100,8 @@ class TimelineScreenState extends ConsumerState<TimelineScreen> {
     final serverEmojis = ref.watch(emojiCacheProvider).value ?? const {};
 
     return timelineAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      // タブを切り替えた直後は前のタブの中身が残っているので、こちらのキャッシュを出す
+      loading: () => TimelinePreview(source: widget.source),
       error: (e, _) => RefreshIndicator(
         onRefresh: () => ref.read(timelineNotifierProvider.notifier).refresh(),
         child: ScrollableMessage(
@@ -201,6 +199,42 @@ class TimelineScreenState extends ConsumerState<TimelineScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 選択されていないタブの中身。スワイプ中に隣のタブとして見える。
+///
+/// 読み込み済みのノートを並べるだけで、新着の受信や続きの読み込みはしない。
+class TimelinePreview extends ConsumerWidget {
+  const TimelinePreview({super.key, required this.source});
+
+  final TimelineSource source;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // キャッシュは state に出ないので、タイムラインの更新に合わせて読み直す
+    ref.watch(timelineNotifierProvider);
+    final notes = ref
+        .read(timelineNotifierProvider.notifier)
+        .cachedNotes(source);
+    if (notes == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (notes.isEmpty) {
+      return const ScrollableMessage(child: Text('ノートがありません'));
+    }
+    final serverEmojis = ref.watch(emojiCacheProvider).value ?? const {};
+    return ListView.builder(
+      itemCount: notes.length,
+      itemBuilder: (context, index) {
+        final note = notes[index];
+        return NoteCard(
+          key: ValueKey(note.id),
+          note: note,
+          serverEmojis: serverEmojis,
+        );
+      },
     );
   }
 }

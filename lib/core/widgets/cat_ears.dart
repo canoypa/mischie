@@ -1,41 +1,79 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
-/// isCat のユーザーのアイコンに載せる猫耳。
-class CatEars extends StatelessWidget {
-  const CatEars({super.key, required this.width, this.color, this.innerColor});
+/// 猫耳つきのアイコンで、箱に対するアイコンの直径の比。
+///
+/// 耳を箱の中に収めるぶん、アイコンを小さくして箱の下に寄せる。
+const catAvatarRatio = 0.78;
 
-  /// アイコンの直径。
+/// isCat のユーザーのアイコンの後ろに描く猫耳。
+///
+/// [width] 四方の箱に、直径 `width * catAvatarRatio` のアイコンが下寄せで
+/// 載る前提で描く。耳の根元はアイコンの円の内側から生やし、手前のアイコンで
+/// 隠れるようにして、頭から生えて見えるようにする。
+class CatEars extends StatelessWidget {
+  const CatEars({
+    super.key,
+    required this.width,
+    required this.color,
+    this.outlineColor,
+    this.outlineWidth = 0,
+  });
+
+  /// アイコンの箱の幅。
   final double width;
 
-  /// アイコンの平均色を渡す。
-  final Color? color;
-  final Color? innerColor;
+  /// 耳の色。アイコンの平均色（無ければ下地の色）を渡す。不透明であること。
+  final Color color;
+
+  /// アイコンの縁取りと同じ色・太さで耳も縁取る。
+  final Color? outlineColor;
+  final double outlineWidth;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final base = color ?? colorScheme.surfaceContainerHighest;
     return CustomPaint(
-      size: Size(width, width * 0.44),
+      size: Size.square(width),
       painter: CatEarsPainter(
-        color: base,
-        innerColor: innerColor ?? _lighten(base),
+        color: color,
+        innerColor: innerEarColor(color),
+        outlineColor: outlineColor,
+        outlineWidth: outlineWidth,
       ),
     );
   }
 
-  static Color _lighten(Color color) =>
-      Color.lerp(color, const Color(0xFFFFFFFF), 0.45)!;
+  /// 耳の内側。明るい色はやや暗く、暗い色はやや明るくして、どちらでも見分けられるようにする。
+  static Color innerEarColor(Color color) {
+    final isLight = color.computeLuminance() > 0.4;
+    return Color.lerp(
+      color,
+      isLight ? const Color(0xFF000000) : const Color(0xFFFFFFFF),
+      0.18,
+    )!;
+  }
 }
 
 class CatEarsPainter extends CustomPainter {
-  const CatEarsPainter({required this.color, required this.innerColor});
+  const CatEarsPainter({
+    required this.color,
+    required this.innerColor,
+    this.outlineColor,
+    this.outlineWidth = 0,
+  });
 
   final Color color;
   final Color innerColor;
+  final Color? outlineColor;
+  final double outlineWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    final r = s * catAvatarRatio / 2;
+    final center = Offset(s / 2, s - r);
+
     final outer = Paint()
       ..color = color
       ..isAntiAlias = true;
@@ -43,41 +81,55 @@ class CatEarsPainter extends CustomPainter {
       ..color = innerColor
       ..isAntiAlias = true;
 
+    /// 真上から [side] の向きへ [deg] 度、中心から [dist] (半径比) の点。
+    Offset at(double side, double deg, double dist) {
+      final a = deg * math.pi / 180;
+      return center + Offset(side * math.sin(a), -math.cos(a)) * (r * dist);
+    }
+
     /// [side] が -1 なら左耳、1 なら右耳。
     void ear(double side) {
-      final w = size.width;
-      final h = size.height;
-      // 猫の耳は根元が広く、先が外へ倒れる。細長いと狐になる。
-      final baseInner = w * (0.5 + side * 0.10);
-      final baseOuter = w * (0.5 + side * 0.52);
-      final tipX = w * (0.5 + side * 0.40);
+      // 根元は円の内側に置き、アイコンで隠れるようにする。
+      final b1 = at(side, 6, 0.75);
+      final b2 = at(side, 70, 0.75);
+      // 先は外へ倒し、根元を広く取る。細長いと狐になる。
+      final tip = at(side, 36, 1.58);
+      // 辺を少し外へ膨らませる。
+      final c1 = at(side, 18, 1.25);
+      final c2 = at(side, 58, 1.25);
 
-      // 外側は膨らませ、内側はくぼませる。
+      final earPath = Path()
+        ..moveTo(b1.dx, b1.dy)
+        ..quadraticBezierTo(c1.dx, c1.dy, tip.dx, tip.dy)
+        ..quadraticBezierTo(c2.dx, c2.dy, b2.dx, b2.dy)
+        ..close();
+      if (outlineColor case final outline? when outlineWidth > 0) {
+        // 線の外側半分だけが見えるよう、太さを倍にして塗りの下に描く。
+        canvas.drawPath(
+          earPath,
+          Paint()
+            ..color = outline
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = outlineWidth * 2
+            ..strokeJoin = StrokeJoin.round
+            ..isAntiAlias = true,
+        );
+      }
+      canvas.drawPath(earPath, outer);
+
+      // 内側は同じ形を根元寄りに縮めて描き、輪郭を残す。
+      final focus = at(side, 38, 0.85);
+      Offset shrink(Offset p) => focus + (p - focus) * 0.55;
+      final ib1 = shrink(b1);
+      final ib2 = shrink(b2);
+      final itip = shrink(tip);
+      final ic1 = shrink(c1);
+      final ic2 = shrink(c2);
       canvas.drawPath(
         Path()
-          ..moveTo(baseInner, h)
-          ..quadraticBezierTo(w * (0.5 + side * 0.12), h * 0.34, tipX, h * 0.06)
-          ..quadraticBezierTo(w * (0.5 + side * 0.5), h * 0.3, baseOuter, h)
-          ..close(),
-        outer,
-      );
-
-      // 内側の耳。輪郭を細く残すため一回り小さく描く。
-      canvas.drawPath(
-        Path()
-          ..moveTo(w * (0.5 + side * 0.18), h * 0.96)
-          ..quadraticBezierTo(
-            w * (0.5 + side * 0.24),
-            h * 0.42,
-            w * (0.5 + side * 0.38),
-            h * 0.22,
-          )
-          ..quadraticBezierTo(
-            w * (0.5 + side * 0.47),
-            h * 0.44,
-            w * (0.5 + side * 0.45),
-            h * 0.96,
-          )
+          ..moveTo(ib1.dx, ib1.dy)
+          ..quadraticBezierTo(ic1.dx, ic1.dy, itip.dx, itip.dy)
+          ..quadraticBezierTo(ic2.dx, ic2.dy, ib2.dx, ib2.dy)
           ..close(),
         inner,
       );
@@ -89,5 +141,8 @@ class CatEarsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(CatEarsPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.innerColor != innerColor;
+      oldDelegate.color != color ||
+      oldDelegate.innerColor != innerColor ||
+      oldDelegate.outlineColor != outlineColor ||
+      oldDelegate.outlineWidth != outlineWidth;
 }
