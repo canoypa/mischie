@@ -1,7 +1,7 @@
 @Tags(['golden'])
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mischie/features/timeline/presentation/note_card.dart';
 import '../support/golden_support.dart';
@@ -17,6 +17,7 @@ Note _note({
   Map<String, int> reactions = const {},
   String? myReaction,
   String? cw,
+  NoteChannel? channel,
   int repliesCount = 0,
   int renoteCount = 0,
 }) => Note(
@@ -32,6 +33,7 @@ Note _note({
   renote: renote,
   files: files,
   myReaction: myReaction,
+  channel: channel,
   repliesCount: repliesCount,
   renoteCount: renoteCount,
 );
@@ -292,6 +294,62 @@ void main() {
     await expectLater(
       find.byType(ListView),
       matchesGoldenFile('text_collapsed_media_visible.png'),
+    );
+  });
+
+  testWidgets('チャンネルの投稿', (tester) async {
+    await _pumpNotes(tester, [
+      _note(text: 'ふつうの投稿'),
+      _note(
+        text: 'チャンネルの投稿',
+        channel: const NoteChannel(id: 'c1', name: '雑談', color: '#ff3366'),
+      ),
+      _note(
+        text: '明るい色のチャンネル',
+        channel: const NoteChannel(id: 'c2', name: 'お知らせ', color: '#ffe600'),
+      ),
+      _note(text: 'ふつうの投稿'),
+    ]);
+
+    await expectLater(
+      find.byType(ListView),
+      matchesGoldenFile('channel_notes.png'),
+    );
+  });
+
+  // 白っぽい画像でも、ぼかしの上の文字が読めること
+  testWidgets('センシティブな画像', (tester) async {
+    DriveFile image(String id, String blurhash) => DriveFile(
+      id: id,
+      type: 'image/png',
+      url: 'https://example.com/$id.png',
+      blurhash: blurhash,
+      isSensitive: true,
+      properties: const DriveFileProperties(width: 400, height: 300),
+    );
+
+    await _pumpNotes(tester, [
+      _note(
+        text: '2 枚',
+        files: [
+          image('white', 'LCRp8-t7~q_3%M%MM{M{~qxuD%IU'),
+          image('color', 'LKO2?U%2Tw=w]~RBVZRi};RPxuwH'),
+        ],
+      ),
+      _note(
+        text: '白い画像',
+        files: [image('white', 'LCRp8-t7~q_3%M%MM{M{~qxuD%IU')],
+      ),
+    ]);
+    // ぼかしは非同期で描かれるので、終わるのを待つ。
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 500)),
+    );
+    await tester.pumpAndSettle();
+
+    await expectLater(
+      find.byType(ListView),
+      matchesGoldenFile('sensitive_media.png'),
     );
   });
 

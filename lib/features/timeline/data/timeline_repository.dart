@@ -1,7 +1,6 @@
 import 'package:mischie/core/api/misskey_api_client.dart';
 import 'package:mischie/features/timeline/domain/note.dart';
 import 'package:mischie/features/timeline/domain/timeline_source.dart';
-import 'package:mischie/features/timeline/domain/user_list.dart';
 
 class TimelineRepository {
   const TimelineRepository(this._client);
@@ -22,10 +21,5 @@ class TimelineRepository {
     };
     final list = await _client.postList(source.endpoint, body: body);
     return list.map(Note.fromJson).toList();
-  }
-
-  Future<List<UserList>> fetchLists() async {
-    final list = await _client.postList('users/lists/list');
-    return list.map(UserList.fromJson).toList();
   }
 }

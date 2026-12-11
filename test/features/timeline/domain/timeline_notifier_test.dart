@@ -10,7 +10,6 @@ import 'package:mischie/features/timeline/domain/timeline_kind.dart';
 import 'package:mischie/features/timeline/domain/timeline_notifier.dart';
 import 'package:mischie/features/timeline/domain/timeline_source.dart';
 import 'package:mischie/features/timeline/domain/user.dart';
-import 'package:mischie/features/timeline/domain/user_list.dart';
 
 Note _note(String id) => Note(
   id: id,
@@ -52,9 +51,6 @@ class _FakeTimelineRepository implements TimelineRepository {
     _loadMoreCompleters[source.storageKey] = completer;
     return completer.future;
   }
-
-  @override
-  Future<List<UserList>> fetchLists() async => const [];
 
   void completeLoadMore(TimelineSource source, List<Note> notes) {
     _loadMoreCompleters[source.storageKey]!.complete(notes);

@@ -12,7 +12,8 @@ import 'package:mischie/features/timeline/domain/note_capture.dart';
 import 'package:mischie/features/timeline/domain/note_store.dart';
 import 'package:mischie/features/timeline/domain/timeline_kind.dart';
 import 'package:mischie/features/timeline/domain/timeline_source.dart';
-import 'package:mischie/features/timeline/domain/user_list.dart';
+import 'package:mischie/features/user_list/domain/pinned_timelines.dart';
+import 'package:mischie/features/user_list/domain/user_lists_notifier.dart';
 
 final timelineRepositoryProvider = Provider<TimelineRepository?>((ref) {
   final client = ref.watch(misskeyApiClientProvider);
@@ -20,10 +21,19 @@ final timelineRepositoryProvider = Provider<TimelineRepository?>((ref) {
   return TimelineRepository(client);
 });
 
-final userListsProvider = FutureProvider<List<UserList>>((ref) async {
-  final repo = ref.watch(timelineRepositoryProvider);
-  if (repo == null) return const [];
-  return repo.fetchLists();
+/// ホームの上に並ぶタブ。固定したリストは、読み込めたものだけを固定した順に出す。
+final timelineTabsProvider = Provider<List<TimelineSource>>((ref) {
+  final lists = ref.watch(userListsProvider).value ?? const [];
+  final pinned = ref.watch(pinnedTimelinesProvider).value ?? const [];
+  final listSources = <String, TimelineSource>{};
+  for (final list in lists) {
+    final source = TimelineSource.list(id: list.id, name: list.name);
+    listSources[source.storageKey] = source;
+  }
+  return [
+    for (final kind in TimelineKind.values) TimelineSource.builtin(kind),
+    for (final key in pinned) ?listSources[key],
+  ];
 });
 
 final selectedTimelineProvider =
@@ -61,6 +71,9 @@ class TimelineNotifier extends AsyncNotifier<List<Note>> {
   String? _cachedAccountId;
 
   final pendingCount = ValueNotifier<int>(0);
+
+  /// スワイプ中に隣のタブを描くための、読み込み済みのノート。
+  List<Note>? cachedNotes(TimelineSource source) => _cache[source];
 
   /// 出現アニメーション用。UI が読んだら取り除く。
   final Set<String> justInserted = {};
