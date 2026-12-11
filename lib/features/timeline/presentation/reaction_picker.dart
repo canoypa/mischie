@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mischie/core/image/image_cache_managers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mischie/core/emoji/emoji_providers.dart';
+import 'package:mischie/core/emoji/emoji_search.dart';
 import 'package:mischie/core/widgets/custom_emoji_image.dart';
 import 'package:mischie/features/timeline/domain/reaction_key.dart';
 import 'package:mischie/features/timeline/presentation/note/reactions.dart';
@@ -50,8 +51,7 @@ class _ReactionPickerState extends ConsumerState<_ReactionPicker> {
   void initState() {
     super.initState();
     _searchController.addListener(
-      () =>
-          setState(() => _query = _searchController.text.trim().toLowerCase()),
+      () => setState(() => _query = _searchController.text.trim()),
     );
   }
 
@@ -159,8 +159,13 @@ class _ReactionPickerState extends ConsumerState<_ReactionPicker> {
     final categories =
         ref.watch(emojiCatalogProvider).value?.categories ?? const {};
     final filtered = _query.isEmpty
-        ? local
-        : local.where((k) => k.toLowerCase().contains(_query)).toList();
+        ? const <String>[]
+        : (ref.watch(emojiSearchIndexProvider).value ?? EmojiSearchIndex.empty)
+              .search(
+                _query,
+                recent: ref.watch(recentCustomEmojiNamesProvider),
+                limit: _maxSearchResults,
+              );
     // キーボードの絵文字をそのまま打ち込んだら、それでリアクションできる
     final raw = _searchController.text.trim();
     final unicodeCandidate =
@@ -280,7 +285,7 @@ class _ReactionPickerState extends ConsumerState<_ReactionPicker> {
                                   ),
                                 ),
                               ),
-                            for (final name in filtered.take(_maxSearchResults))
+                            for (final name in filtered)
                               _searchTile(context, name, emojis),
                           ],
                         ),
