@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mischie/core/emoji/emoji_providers.dart';
+import 'package:mischie/core/emoji/emoji_search.dart';
 import 'package:mischie/core/widgets/custom_emoji_image.dart';
 import 'package:mischie/features/compose/domain/compose_completion.dart';
 
@@ -78,14 +80,9 @@ class CompletionBar extends ConsumerWidget {
 
     return switch (query.kind) {
       CompletionKind.emoji => [
-        // 外部サーバーの絵文字は自分の投稿には使えない
-        for (final name
-            in emojis.keys
-                .where(
-                  (k) => !k.contains('@') && k.toLowerCase().contains(needle),
-                )
-                .take(_maxItems))
-          _Item(label: name, replacement: ':$name:', imageUrl: emojis[name]),
+        for (final name in _emojiNames(ref))
+          if (emojis[name] case final String url)
+            _Item(label: name, replacement: ':$name:', imageUrl: url),
       ],
       CompletionKind.mfmFunction => [
         for (final fn in mfmFunctions.where((f) => f.startsWith(needle)))
@@ -107,6 +104,15 @@ class CompletionBar extends ConsumerWidget {
           ),
       ],
     };
+  }
+
+  /// 打ち始め（`:` だけ）は最近使ったものを出す。
+  List<String> _emojiNames(WidgetRef ref) {
+    final recent = ref.watch(recentCustomEmojiNamesProvider);
+    if (query.query.isEmpty) return recent.take(_maxItems).toList();
+    final index =
+        ref.watch(emojiSearchIndexProvider).value ?? EmojiSearchIndex.empty;
+    return index.search(query.query, recent: recent, limit: _maxItems);
   }
 }
 

@@ -34,6 +34,32 @@ final _fakeEmojiCatalog = EmojiCatalog(
   categories: const {},
 );
 
+/// 並び順を見るための絵文字。数字で始まる長い名前など、名前順だと先に来てしまうものを混ぜる。
+const _rankingEmojis = {
+  '0ji_oshirase': (Color(0xFF3F8EFC), 4.0, '0時をお知らせ'),
+  '100wari': (Color(0xFF202020), 2.0, '100割'),
+  '10ren': (Color(0xFFE5484D), 3.0, '10連'),
+  '1play': (Color(0xFF6E6E6E), 2.0, '1PLAY'),
+  '200iro_annen': (Color(0xFFB65CE0), 3.0, '200色'),
+  'a': (Color(0xFF3F8EFC), 1.0, 'a'),
+  'a_exclaim': (Color(0xFFE5484D), 1.0, 'ア!'),
+  'aho': (Color(0xFFF5B700), 1.0, 'あほ'),
+  'akan': (Color(0xFF30A46C), 1.5, 'あかん'),
+  'arigatou': (Color(0xFFF76B15), 2.5, 'ありがとう'),
+  'blobcat_angry': (Color(0xFFE5484D), 1.0, '怒'),
+  'kawaii': (Color(0xFFE93D82), 1.0, 'かわ'),
+  'nya': (Color(0xFFF5B700), 1.0, 'にゃ'),
+};
+
+final _rankingEmojiCatalog = EmojiCatalog(
+  urls: {for (final name in _rankingEmojis.keys) name: fakeEmojiUrl(name)},
+  categories: const {},
+  aliases: const {
+    'a_exclaim': ['a', 'あ'],
+    'arigatou': ['thanks', '感謝'],
+  },
+);
+
 Channel _channel(
   String name, {
   String? description,
@@ -148,6 +174,37 @@ void main() {
     await expectLater(
       find.byType(BottomSheet),
       matchesGoldenFile('reaction_picker_search.png'),
+    );
+  });
+
+  testWidgets('リアクションの絵文字検索の並び順', (tester) async {
+    await useFakeEmojiImages(tester, _rankingEmojis);
+    await pumpGolden(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) => Center(
+            child: TextButton(
+              onPressed: () => showReactionPicker(context),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+      overrides: [
+        emojiCatalogProvider.overrideWith((ref) async => _rankingEmojiCatalog),
+        reactionHistoryProvider.overrideWith(_EmptyReactionHistory.new),
+      ],
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'a');
+    await settleEmojiImages(tester);
+
+    await expectLater(
+      find.byType(BottomSheet),
+      matchesGoldenFile('reaction_picker_search_ranking.png'),
     );
   });
 
