@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       # Flutter / JDK / Firebase CLI は mise.toml の版を使う
-      - uses: jdx/mise-action@v5.6.0
+      - uses: jdx/mise-action@v5.6.2
       - run: flutter config --jdk-dir "$(mise where java)"
       - run: flutter pub get
 
@@ -50,7 +50,7 @@ jobs:
       # versionCode は配布ごとに増やす
       - run: flutter build apk --release --build-number=${{ github.run_number }}
 
-      - uses: google-github-actions/auth@v3.0.0
+      - uses: google-github-actions/auth@v3.1.0
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}

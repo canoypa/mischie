@@ -48,7 +48,7 @@ jobs:
           echo "tag=v$name" >> "$GITHUB_OUTPUT"
 
       # Flutter / JDK は mise.toml の版を使う
-      - uses: jdx/mise-action@v5.6.0
+      - uses: jdx/mise-action@v5.6.2
       - run: flutter config --jdk-dir "$(mise where java)"
       - run: flutter pub get
 
