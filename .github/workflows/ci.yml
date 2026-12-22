@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       # Flutter は mise.toml の版を使う。Renovate が mise.toml を上げた PR では新しい版で検証される
-      - uses: jdx/mise-action@v5.6.0
+      - uses: jdx/mise-action@v5.6.2
       - run: flutter pub get
       # 生成コードはコミットしているので、生成器の更新で出力が変わったら気付けるようにする
       - name: Check generated code is up to date
@@ -42,7 +42,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
       # ゴールデンの日本語と絵文字は Noto Sans CJK / Noto Color Emoji で描く (test/support/golden_support.dart)
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-noto-color-emoji
-      - uses: jdx/mise-action@v5.6.0
+      - uses: jdx/mise-action@v5.6.2
       - run: flutter pub get
       - run: flutter test --tags golden --update-goldens
       - name: Commit updated goldens
@@ -69,7 +69,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: jdx/mise-action@v5.6.0
+      - uses: jdx/mise-action@v5.6.2
       # JDK も mise.toml の版を使う
       - run: flutter config --jdk-dir "$(mise where java)"
       - run: flutter pub get
